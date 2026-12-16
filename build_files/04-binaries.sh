@@ -60,7 +60,7 @@ chmod +x /tmp/SCSKiller-x86_64.AppImage
 mkdir -p /tmp/scskiller-extract /opt/scskiller
 (
     cd /tmp/scskiller-extract
-    /tmp/SCSKiller-x86_64.AppImage --appimage-extract >/dev/null
+    timeout 60 /tmp/SCSKiller-x86_64.AppImage --appimage-extract >/dev/null
 )
 cp -a /tmp/scskiller-extract/squashfs-root/. /opt/scskiller/
 chmod -R a+rX /opt/scskiller

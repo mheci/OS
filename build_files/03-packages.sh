@@ -67,7 +67,6 @@ dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud -
     cascadiacode-nerd-fonts \
     geistmono-nerd-fonts \
     hack-nerd-fonts \
-    iosevka-nerd-fonts \
     meslo-nerd-fonts \
     nerdfontssymbolsonly-nerd-fonts
 
