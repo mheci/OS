@@ -25,6 +25,7 @@ setup-ai-tools:
         godot@latest \
         ruff@latest \
         ty@latest \
+        shfmt@latest \
         npm:@devcontainers/cli@latest \
         npm:@openai/codex@latest \
         npm:opencode-ai@latest \

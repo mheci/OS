@@ -180,7 +180,6 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     poppler-utils \
     ImageMagick \
     ShellCheck \
-    shfmt \
     hyperfine \
     podman-docker \
     distrobox \
