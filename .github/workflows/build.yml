@@ -125,7 +125,8 @@ jobs:
             echo "==> Checking key RPMs..."
             for pkg in \
               kmod-nvidia kmod-openrazer openrazer-daemon polychromatic \
-              scx-scheds scx-tools lact VK_hdr_layer earlyoom bees \
+              scx-scheds scx-tools lact terra-gamescope terra-gamescope-libs \
+              terra-mangohud earlyoom bees \
               obs-studio-plugin-vkcapture kde-connect flatseal \
               zen-browser brave-origin unityhub \
               faugus-launcher heroic-games-launcher; do
@@ -137,17 +138,17 @@ jobs:
 
             echo "==> Checking enabled systemd units..."
             for unit in \
-              /etc/systemd/system/multi-user.target.wants/earlyoom.service \
-              /etc/systemd/system/multi-user.target.wants/scx_loader.service \
-              /etc/systemd/system/multi-user.target.wants/lactd.service \
-              /etc/systemd/system/multi-user.target.wants/libvirtd.service \
-              /etc/systemd/system/multi-user.target.wants/mheci-bees-autodetect.service \
-              /etc/systemd/system/multi-user.target.wants/mheci-flathub-tools.service \
-              /etc/systemd/system/sockets.target.wants/podman.socket; do
-              test -L "${unit}" || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
+              earlyoom.service \
+              scx_loader.service \
+              lactd.service \
+              libvirtd.service \
+              mheci-bees-autodetect.service \
+              mheci-flathub-tools.service \
+              podman.socket; do
+              systemctl is-enabled "${unit}" >/dev/null || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
             done
 
-            if test -L /etc/systemd/system/multi-user.target.wants/systemd-oomd.service; then
+            if systemctl is-enabled systemd-oomd.service 2>/dev/null | grep -qx enabled; then
               echo "ERROR: systemd-oomd.service should be disabled" >&2
               exit 1
             fi

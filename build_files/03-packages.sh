@@ -45,7 +45,6 @@ dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud -
     scx-scheds \
     scx-tools \
     lact \
-    VK_hdr_layer \
     polychromatic \
     steam \
     faugus-launcher \
