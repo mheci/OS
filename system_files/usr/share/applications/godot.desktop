@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=Godot Engine (.NET)
+Name=Godot Engine
 GenericName=Libre game engine
-Comment=Multi-platform 2D and 3D game engine with .NET/C# and GDScript support
+Comment=Multi-platform 2D and 3D game engine
 Exec=/usr/bin/mise exec -- godot %f
 Icon=godot
 Terminal=false

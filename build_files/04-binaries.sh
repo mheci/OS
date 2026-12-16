@@ -46,7 +46,7 @@ for target in /usr/bin/llama-server /usr/lib64/llama-cpp/libggml-cuda.so; do
     fi
 done
 
-# Fetch official Godot icon for the mise-backed Godot .NET desktop entry
+# Fetch official Godot icon for the mise-backed Godot desktop entry
 mkdir -p /usr/share/icons/hicolor/scalable/apps
 curl -fsSLo /usr/share/icons/hicolor/scalable/apps/godot.svg \
     https://raw.githubusercontent.com/godotengine/godot/master/icon.svg

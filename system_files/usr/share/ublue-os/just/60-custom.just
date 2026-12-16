@@ -13,7 +13,7 @@ setup-all:
 setup-ai-tools:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Configuring mise global runtimes & CLIs (node, bun, rust, java, flutter, gradle, kotlin, godot .NET, opencode, codex, t3code, devcontainer)..."
+    echo "==> Configuring mise global runtimes & CLIs (node, bun, rust, java, flutter, gradle, kotlin, godot, opencode, codex, t3code, devcontainer)..."
     mise use -g \
         node@lts \
         bun@latest \
@@ -22,7 +22,7 @@ setup-ai-tools:
         flutter@latest \
         gradle@latest \
         kotlin@latest \
-        'github:godotengine/godot[matching=mono_linux_x86_64,rename_exe=godot]@latest' \
+        godot@latest \
         npm:@devcontainers/cli@latest \
         npm:@openai/codex@latest \
         npm:opencode-ai@latest \
