@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Apply overlay configs, wire ujust custom recipes, and enable system services.
+set -euox pipefail
+
+echo "::group::05 — Configure system files & services"
+trap 'echo "::endgroup::"' EXIT
+
+# Copy system_files overlay onto root filesystem
+cp -avf /ctx/system_files/. /
+
+# Wire custom ujust recipes into global uBlue justfile
+if [[ -f /usr/share/ublue-os/justfile ]]; then
+    if ! grep -q '60-custom.just' /usr/share/ublue-os/justfile; then
+        printf '\nimport "/usr/share/ublue-os/just/60-custom.just"\n' >> /usr/share/ublue-os/justfile
+    fi
+fi
+
+# Enable system services
+systemctl enable podman.socket
+systemctl enable scx_loader.service
+systemctl enable libvirtd.service
+
+if systemctl list-unit-files nvidia-powerd.service >/dev/null 2>&1; then
+    systemctl enable nvidia-powerd.service || true
+fi
+
+# Ensure Rex network services stay disabled (local-only Unix socket via `ujust setup-rex-local`)
+for svc in rex.service rex-login-server.service; do
+    if systemctl list-unit-files "${svc}" >/dev/null 2>&1; then
+        systemctl disable "${svc}" || true
+    fi
+done
+
+# Clear temporary build versionlocks
+dnf5 versionlock clear
