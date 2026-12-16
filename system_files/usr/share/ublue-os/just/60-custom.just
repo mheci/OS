@@ -18,6 +18,7 @@ setup-ai-tools:
         node@lts \
         bun@latest \
         rust@latest \
+        java@temurin-21 \
         flutter@latest \
         gradle@latest \
         kotlin@latest \

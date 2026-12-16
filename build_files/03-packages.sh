@@ -65,7 +65,7 @@ curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
 # 8. Install Fedora + Negativo17 fedora-multimedia packages:
 #    Desktop, browsers, terminals, Superwhisper KDE deps (fcitx5 + minisign), codecs & thumbnailers,
 #    gaming udev, .NET SDK, Android dev, native Rust/Iced/Flutter dev libs, containers.dev, and KVM/libvirt.
-dnf5 -y install --exclude=gamemode --exclude=mangohud --exclude=gamescope \
+dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     firefox \
     kitty \
     blender \
@@ -77,21 +77,20 @@ dnf5 -y install --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     ffmpeg \
     ffmpegthumbs \
     kdegraphics-thumbnailers \
-    kimageformats \
+    kf6-kimageformats \
     qt6-qtimageformats \
     webp-pixbuf-loader \
     gstreamer1-plugins-good \
-    gstreamer1-plugins-bad-free \
-    gstreamer1-plugins-ugly-free \
+    gstreamer1-plugins-bad \
+    gstreamer1-plugins-ugly \
     gstreamer1-plugin-libav \
     gstreamer1-vaapi \
     libheif-tools \
     steam-devices \
-    dotnet-sdk-9.0 \
+    dotnet-sdk-10.0 \
     android-tools \
     scrcpy \
-    java-17-openjdk-devel \
-    java-21-openjdk-devel \
+    java-25-openjdk-devel \
     gcc \
     gcc-c++ \
     clang \
