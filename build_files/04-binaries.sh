@@ -32,22 +32,25 @@ done
 printf '%s\n' '/usr/lib64/llama-cpp' > /etc/ld.so.conf.d/llama-cpp.conf
 ldconfig
 
-# Hard check: fail CI immediately if llama-server has any unresolved dynamic library
-echo "==> Verifying llama-server shared library resolution..."
-ldd /usr/bin/llama-server
-if ldd /usr/bin/llama-server | grep -q "not found"; then
-    echo "ERROR: Unresolved shared libraries in /usr/bin/llama-server!" >&2
+# Hard check: fail CI immediately if llama-server or libggml-cuda has unresolved shared libraries
+echo "==> Verifying llama.cpp & CUDA backend shared library resolution..."
+for target in /usr/bin/llama-server /usr/lib64/llama-cpp/libggml-cuda.so; do
+    if [[ -e "${target}" ]]; then
+        ldd "${target}"
+        if ldd "${target}" | grep -q "not found"; then
+            echo "ERROR: Unresolved shared libraries in ${target}!" >&2
+            exit 1
+        fi
+    fi
+done
+
+# --- 2. Godot .NET (latest stable upstream release via redirect — avoids api.github.com 403 rate limits) ---
+GODOT_TAG="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/godotengine/godot/releases/latest | awk -F/ '{print $NF}')"
+if [[ -z "${GODOT_TAG}" || "${GODOT_TAG}" == "latest" ]]; then
+    echo "ERROR: Could not resolve latest Godot release tag" >&2
     exit 1
 fi
-
-# --- 2. Godot .NET (latest stable upstream release) ---
-GODOT_RELEASE_JSON="$(curl -fsSL https://api.github.com/repos/godotengine/godot/releases/latest)"
-GODOT_URL="$(printf '%s' "${GODOT_RELEASE_JSON}" | jq -r '.assets[] | select(.name | test("mono_linux_x86_64\\.zip$")) | .browser_download_url' | head -n 1)"
-
-if [[ -z "${GODOT_URL}" || "${GODOT_URL}" == "null" ]]; then
-    echo "ERROR: Could not resolve Godot .NET Linux x86_64 release URL" >&2
-    exit 1
-fi
+GODOT_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
 
 echo "==> Downloading Godot .NET from ${GODOT_URL}"
 curl -fsSLo /tmp/godot-dotnet.zip "${GODOT_URL}"
