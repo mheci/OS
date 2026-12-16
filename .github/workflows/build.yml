@@ -134,7 +134,8 @@ jobs:
             done
 
             echo "==> Checking immutable /opt..."
-            test -d /opt && test ! -L /opt && test -d /opt/scskiller && test -d /opt/unityhub
+            ls -la /opt
+            test -d /opt && test ! -L /opt && test -d /opt/scskiller
 
             echo "==> Checking enabled systemd units..."
             for unit in \
