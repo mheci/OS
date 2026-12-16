@@ -25,6 +25,7 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **Kernel Arguments (`10-mheci-nvidia.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`
 
 ### System Reliability & Storage Automation
+- **Automatic Boot Health & Rollback (`greenboot-rs`):** Fedora `greenboot` + `greenboot-default-health-checks` with `greenboot-healthcheck.service` & `greenboot-set-rollback-trigger.service` enabled, offline-safe desktop config (`01_repository_dns_check.sh` disabled), a required NVIDIA kernel-module check (`10_nvidia_kmod_check.sh`) that rolls back failed GPU/kernel updates automatically, and a non-fatal service-status check (`10_mheci_services_check.sh`)
 - **OOM Handling:** **`earlyoom`** (replacing `systemd-oomd`) + **16 GB `zstd` zram** (`zram-generator.conf`), tuned for 32 GB RAM with `AND` thresholds (`1.6 GB` SIGTERM / `800 MB` SIGKILL), protecting Plasma/Wayland/PipeWire/terminals/daemons while sacrificing runaway compilers, browser tabs, Gradle, or `llama-server` first
 - **Btrfs Deduplication (`bees`):** Automated `mheci-bees-autodetect.service` + daily `beesd@.timer` (30m timeout, idle I/O, bounded RAM guard) to deduplicate Wine/Proton prefixes on Btrfs `/` and `/var/home`, plus `compsize`
 - **Sysctls (`99-mheci-tuning.conf`):** `vm.max_map_count=2147483642`, high `inotify` watches (`524288`), zram-optimal `vm.swappiness=100` / `vm.page-cluster=0`

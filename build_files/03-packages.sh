@@ -105,6 +105,8 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     bees \
     compsize \
     earlyoom \
+    greenboot \
+    greenboot-default-health-checks \
     fuse \
     fuse-libs \
     blender \

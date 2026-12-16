@@ -22,6 +22,8 @@ systemctl enable lactd.service
 systemctl enable cardwired.service
 systemctl enable libvirtd.service
 systemctl enable earlyoom.service
+systemctl enable greenboot-healthcheck.service
+systemctl enable greenboot-set-rollback-trigger.service
 systemctl enable mheci-bees-autodetect.service
 systemctl enable mheci-flathub-tools.service
 

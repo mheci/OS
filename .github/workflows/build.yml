@@ -48,7 +48,9 @@ jobs:
           shellcheck \
             build_files/*.sh \
             system_files/etc/profile.d/*.sh \
-            system_files/usr/libexec/mheci-bees-autodetect
+            system_files/usr/libexec/mheci-bees-autodetect \
+            system_files/usr/lib/greenboot/check/required.d/*.sh \
+            system_files/usr/lib/greenboot/check/wanted.d/*.sh
 
       - name: Lint GitHub Actions workflows
         shell: bash
@@ -131,12 +133,14 @@ jobs:
             for pkg in \
               kmod-nvidia kmod-openrazer openrazer-daemon polychromatic \
               scx-scheds scx-tools lact terra-gamescope terra-gamescope-libs \
-              terra-mangohud earlyoom bees \
+              terra-mangohud earlyoom bees greenboot greenboot-default-health-checks \
               obs-studio-plugin-vkcapture kde-connect flatseal \
               zen-browser brave-origin unityhub \
               faugus-launcher heroic-games-launcher; do
               rpm -q "${pkg}" >/dev/null || { echo "MISSING RPM: ${pkg}" >&2; exit 1; }
             done
+
+            test -x /usr/libexec/greenboot/greenboot || { echo "MISSING greenboot-rs binary" >&2; exit 1; }
 
             echo "==> Checking immutable /opt..."
             ls -la /opt
@@ -145,6 +149,8 @@ jobs:
             echo "==> Checking enabled systemd units..."
             for unit in \
               earlyoom.service \
+              greenboot-healthcheck.service \
+              greenboot-set-rollback-trigger.service \
               scx_loader.service \
               lactd.service \
               cardwired.service \
@@ -164,6 +170,7 @@ jobs:
             for cfg in \
               /usr/lib/bootc/kargs.d/10-mheci-nvidia.toml \
               /etc/default/earlyoom \
+              /etc/greenboot/greenboot.conf \
               /etc/systemd/zram-generator.conf \
               /etc/environment.d/90-mheci-gpu-dev.conf \
               /etc/scx_loader/config.toml \
