@@ -91,6 +91,7 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     flatseal \
     bees \
     compsize \
+    earlyoom \
     fuse \
     fuse-libs \
     blender \

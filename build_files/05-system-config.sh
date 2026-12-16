@@ -20,8 +20,12 @@ systemctl enable podman.socket
 systemctl enable scx_loader.service
 systemctl enable lactd.service
 systemctl enable libvirtd.service
+systemctl enable earlyoom.service
 systemctl enable mheci-bees-autodetect.service
 systemctl enable mheci-flathub-tools.service
+
+# Disable systemd-oomd so it does not conflict with earlyoom
+systemctl disable systemd-oomd.service systemd-oomd.socket || true
 
 if systemctl list-unit-files nvidia-powerd.service >/dev/null 2>&1; then
     systemctl enable nvidia-powerd.service || true
