@@ -11,12 +11,14 @@ mkdir -p /usr/lib64/llama-cpp
 # Copy llama.cpp shared libraries
 cp -av /tmp/llama-cpp/app/lib*.so* /usr/lib64/llama-cpp/
 
-# Copy minimal CUDA runtime shared libraries (cudart, cublas, cublasLt)
+# Copy minimal CUDA & NCCL runtime shared libraries (cudart, cublas, cublasLt, nccl)
 shopt -s nullglob
 CUDA_LIBS=(
     /tmp/llama-cpp/cuda-lib64/libcudart.so*
     /tmp/llama-cpp/cuda-lib64/libcublas.so*
     /tmp/llama-cpp/cuda-lib64/libcublasLt.so*
+    /tmp/llama-cpp/cuda-lib64/libnccl.so*
+    /tmp/llama-cpp/ubuntu-lib/libnccl.so*
 )
 shopt -u nullglob
 cp -av "${CUDA_LIBS[@]}" /usr/lib64/llama-cpp/

@@ -27,6 +27,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=akmods-nvidia,source=/rpms,target=/tmp/rpms/nvidia \
     --mount=type=bind,from=llama-cpp,source=/app,target=/tmp/llama-cpp/app \
     --mount=type=bind,from=llama-cpp,source=/usr/local/cuda/lib64,target=/tmp/llama-cpp/cuda-lib64 \
+    --mount=type=bind,from=llama-cpp,source=/usr/lib/x86_64-linux-gnu,target=/tmp/llama-cpp/ubuntu-lib \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
