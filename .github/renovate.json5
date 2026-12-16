@@ -16,18 +16,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Track cosign-release version in GitHub workflows",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/.*\\.ya?ml$/"
-      ],
-      "matchStrings": [
-        "cosign-release:\\s*['\"]?(?<currentValue>v?[0-9]+\\.[0-9]+\\.[0-9]+)['\"]?"
-      ],
-      "depNameTemplate": "sigstore/cosign",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
       "description": "Alert on major Fedora release bumps in Containerfile (manual review)",
       "managerFilePatterns": [
         "/^Containerfile$/"
@@ -75,10 +63,9 @@
       ]
     },
     {
-      "description": "Group all GitHub Actions and cosign-release updates into 1 weekly auto-merging PR",
+      "description": "Group all GitHub Actions updates into 1 weekly auto-merging PR",
       "matchManagers": [
-        "github-actions",
-        "custom.regex"
+        "github-actions"
       ],
       "matchFileNames": [
         ".github/workflows/**"
