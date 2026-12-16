@@ -119,7 +119,7 @@ jobs:
               steam gamescope mangohud obs \
               bun node npm npx deno uv uvx \
               fastfetch curl aria2c mpv wl-copy \
-              jq yq ydotool dotool bat eza fzf zoxide btop \
+              jq yq ydotool bat eza fzf zoxide btop \
               shellcheck hyperfine \
               mise starship rex rex-rune \
               fcitx5 kitty firefox \

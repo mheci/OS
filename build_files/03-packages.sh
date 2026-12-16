@@ -159,7 +159,6 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     mpv \
     wl-clipboard \
     ydotool \
-    dotool \
     jq \
     yq \
     bat \
