@@ -20,9 +20,9 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
   - [cardwire](https://github.com/OpenGamingCollective/cardwire) + `cardwire-gui` (`cardwired.service`, replacing `switcheroo-control` & `supergfxctl`)
   - **LACT** (`lact` + `lactd.service`) for GPU fan/power/clock control
   - **HDR & VRR:** Native KDE Plasma 6 Wayland HDR/VRR + `ENABLE_HDR_WSI=1` + [ScopeBuddy](https://github.com/OpenGamingCollective/ScopeBuddy) (`scopebuddy` / `scb`, `SCB_AUTO_RES=1`, `SCB_AUTO_HDR=1`, `SCB_AUTO_VRR=1`)
-  - **Shader Caching & HW Decode:** System-wide VA-API (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `MOZ_DISABLE_RDD_SANDBOX=1`), 12 GB NVIDIA (`__GL_SHADER_DISK_CACHE_SIZE=12884901888`) and Mesa (`12G`) persistent shader caches
+  - **Shader Caching & HW Decode:** System-wide VA-API (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `MOZ_DISABLE_RDD_SANDBOX=1`), 100 GiB NVIDIA (`__GL_SHADER_DISK_CACHE_SIZE=107374182400`) and Mesa (`100G`) persistent shader caches
 - **CPU Scheduler:** `scx-scheds` + `scx-tools` (Terra) with `scx_loader.service` defaulting to **`scx_lavd`**
-- **Kernel Arguments (`10-mheci-nvidia.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`
+- **Kernel Arguments (`10-mheci-nvidia.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`, `nvme_core.default_ps_max_latency_us=0` (NVMe APST disabled)
 
 ### System Reliability & Storage Automation
 - **Automatic Boot Health & Rollback (`greenboot-rs`):** Fedora `greenboot` + `greenboot-default-health-checks` with `greenboot-healthcheck.service` & `greenboot-set-rollback-trigger.service` enabled, offline-safe desktop config (`01_repository_dns_check.sh` disabled), a required NVIDIA kernel-module check (`10_nvidia_kmod_check.sh`) that rolls back failed GPU/kernel updates automatically, and a non-fatal service-status check (`10_mheci_services_check.sh`)
@@ -32,6 +32,7 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 
 ### Hybrid CUDA & Local AI
 - **Host Native `llama.cpp` CUDA:** Multi-stage extraction from `ghcr.io/ggml-org/llama.cpp:full-cuda` into `/usr/bin/llama-*` + `/usr/lib64/llama-cpp/` (bundling `libcudart`, `libcublas`, `libcublasLt`, `libnccl`), verified with `ldd` in CI
+- **XERJ ([xerj.org](https://xerj.org)):** Static Rust hybrid search & persistent AI agent memory binary installed natively at `/usr/bin/xerj` (plus `ujust setup-xerj-model` for the optional local neural query model bundle)
 - **Full `nvcc` CUDA Dev:** Containerized via Podman CDI + `ujust setup-cuda-distrobox`
 
 ### Gaming, Capture & Peripherals

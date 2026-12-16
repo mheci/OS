@@ -74,5 +74,31 @@ if [[ -n "${SCS_ICON}" ]]; then
     cp -f "${SCS_ICON}" "/usr/share/pixmaps/scskiller.${SCS_ICON##*.}"
 fi
 
+# --- XERJ (local hybrid search & AI agent memory Rust binary) ---
+echo "==> Downloading & verifying XERJ..."
+XERJ_TAG="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/xerj-org/xerj/releases/latest | awk -F/ '{print $NF}')"
+if [[ -z "${XERJ_TAG}" || "${XERJ_TAG}" == "latest" ]]; then
+    echo "ERROR: Could not resolve latest XERJ release tag" >&2
+    exit 1
+fi
+XERJ_VER="${XERJ_TAG#v}"
+XERJ_ARCHIVE="xerj-${XERJ_VER}-x86_64-unknown-linux-musl.tar.gz"
+XERJ_BASE_URL="https://github.com/xerj-org/xerj/releases/download/${XERJ_TAG}"
+curl -fsSLo "/tmp/${XERJ_ARCHIVE}" "${XERJ_BASE_URL}/${XERJ_ARCHIVE}"
+curl -fsSLo "/tmp/${XERJ_ARCHIVE}.sha256" "${XERJ_BASE_URL}/${XERJ_ARCHIVE}.sha256"
+(
+    cd /tmp
+    sha256sum -c "${XERJ_ARCHIVE}.sha256"
+)
+mkdir -p /tmp/xerj-extract
+tar -xzf "/tmp/${XERJ_ARCHIVE}" -C /tmp/xerj-extract
+XERJ_BIN="$(find /tmp/xerj-extract -type f -name 'xerj' | head -n 1)"
+if [[ -z "${XERJ_BIN}" ]]; then
+    echo "ERROR: Could not locate xerj binary after extraction" >&2
+    exit 1
+fi
+install -m 0755 "${XERJ_BIN}" /usr/bin/xerj
+/usr/bin/xerj --version
+
 # Refresh font cache for newly installed Nerd Fonts
 fc-cache -f || true

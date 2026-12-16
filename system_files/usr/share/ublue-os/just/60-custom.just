@@ -130,6 +130,12 @@ bees-status:
     systemctl list-timers 'beesd@*' --all
     ls -la /etc/bees/ 2>/dev/null || echo "No /etc/bees configs yet."
 
+# Download XERJ local neural query model bundle (~390 MiB) into ~/.local/share/xerj/model
+setup-xerj-model:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    curl -fsSL https://xerj.org/get | sh -s -- --with-model
+
 # Configure local-only Rex user server (Unix socket only; no remote listeners)
 setup-rex-local:
     #!/usr/bin/env bash
