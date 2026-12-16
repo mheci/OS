@@ -2,7 +2,7 @@
 Name=Godot Engine (.NET)
 GenericName=Libre game engine
 Comment=Multi-platform 2D and 3D game engine with .NET/C# and GDScript support
-Exec=/usr/bin/godot %f
+Exec=/usr/bin/mise exec -- godot %f
 Icon=godot
 Terminal=false
 Type=Application

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Install multi-stage llama.cpp CUDA binaries + minimal CUDA runtime libs, and latest Godot .NET.
+# Install multi-stage llama.cpp CUDA binaries + minimal CUDA/NCCL runtime libs, and Godot desktop icon.
 set -euox pipefail
 
-echo "::group::04 — Install native llama.cpp CUDA & Godot .NET"
+echo "::group::04 — Install native llama.cpp CUDA"
 trap 'echo "::endgroup::"' EXIT
 
-# --- 1. Native llama.cpp CUDA (from ghcr.io/ggml-org/llama.cpp:full-cuda) ---
+# --- Native llama.cpp CUDA (from ghcr.io/ggml-org/llama.cpp:full-cuda) ---
 mkdir -p /usr/lib64/llama-cpp
 
 # Copy llama.cpp shared libraries
@@ -46,33 +46,7 @@ for target in /usr/bin/llama-server /usr/lib64/llama-cpp/libggml-cuda.so; do
     fi
 done
 
-# --- 2. Godot .NET (latest stable upstream release via redirect — avoids api.github.com 403 rate limits) ---
-GODOT_TAG="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/godotengine/godot/releases/latest | awk -F/ '{print $NF}')"
-if [[ -z "${GODOT_TAG}" || "${GODOT_TAG}" == "latest" ]]; then
-    echo "ERROR: Could not resolve latest Godot release tag" >&2
-    exit 1
-fi
-GODOT_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
-
-echo "==> Downloading Godot .NET from ${GODOT_URL}"
-curl -fsSLo /tmp/godot-dotnet.zip "${GODOT_URL}"
-mkdir -p /tmp/godot-extract /usr/lib/godot-dotnet
-unzip -q /tmp/godot-dotnet.zip -d /tmp/godot-extract
-
-# Move extracted top-level directory contents into /usr/lib/godot-dotnet
-GODOT_DIR="$(find /tmp/godot-extract -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-cp -a "${GODOT_DIR}/." /usr/lib/godot-dotnet/
-
-GODOT_BIN="$(find /usr/lib/godot-dotnet -maxdepth 1 -type f -name 'Godot_*_mono_linux.x86_64' | head -n 1)"
-if [[ -z "${GODOT_BIN}" ]]; then
-    echo "ERROR: Could not locate Godot .NET executable after extraction" >&2
-    exit 1
-fi
-chmod 0755 "${GODOT_BIN}"
-ln -sf "${GODOT_BIN}" /usr/bin/godot
-ln -sf "${GODOT_BIN}" /usr/bin/godot-dotnet
-
-# Fetch official Godot icon for KDE menu
+# Fetch official Godot icon for the mise-backed Godot .NET desktop entry
 mkdir -p /usr/share/icons/hicolor/scalable/apps
 curl -fsSLo /usr/share/icons/hicolor/scalable/apps/godot.svg \
     https://raw.githubusercontent.com/godotengine/godot/master/icon.svg
