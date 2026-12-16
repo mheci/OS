@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - '**/README.md'
   schedule:
     - cron: '05 10 * * 0'  # 10:05am UTC every Sunday (weekly)
   push:
@@ -17,18 +19,54 @@ env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"  # do not edit
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.brand_name}}-${{ inputs.stream_name }}
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint scripts, justfiles, and workflows
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+      - name: Check Just Syntax
+        shell: bash
+        run: just check
+
+      - name: ShellCheck scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          shellcheck \
+            build_files/*.sh \
+            system_files/etc/profile.d/*.sh \
+            system_files/usr/libexec/mheci-bees-autodetect
+
+      - name: Lint GitHub Actions workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- latest /tmp
+          /tmp/actionlint
+
   build_push:
     name: Build and push image
+    needs: [lint]
     runs-on: ubuntu-26.04
 
     permissions:
       contents: read
       packages: write
       id-token: write
+      issues: write
 
     steps:
       # These stage versions are pinned by https://github.com/renovatebot/renovate
@@ -41,62 +79,106 @@ jobs:
           extra-squeeze: true
 
       - name: Install just
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 #v4.0.0
-
-      - name: Check Just Syntax
-        shell: bash
-        run: |
-          just check
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       - name: Image Name
         id: image-name
         run: |
           IMAGE_NAME=$(just image_name)
-
-          echo "IMAGE_NAME=${IMAGE_NAME}" >> $GITHUB_ENV
+          echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Default Tag
         id: gen-default-tag
         run: |
           DEFAULT_TAG=$(just generate-default-tag)
-
-          echo "DEFAULT_TAG=${DEFAULT_TAG}" >> $GITHUB_ENV
+          echo "DEFAULT_TAG=${DEFAULT_TAG}" >> "$GITHUB_ENV"
 
       - name: Prepare environment
         run: |
           # Lowercase the image uri https://github.com/macbre/push-to-ghcr/issues/12
-          echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> ${GITHUB_ENV}
-          echo "IMAGE_NAME=${IMAGE_NAME,,}" >> ${GITHUB_ENV}
+          echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_NAME=${IMAGE_NAME,,}" >> "$GITHUB_ENV"
 
-      # This actually builds the container image
       - name: Build Image
         id: build-image
         run: |
           just build \
-            ${IMAGE_NAME} \
-            ${DEFAULT_TAG}
+            "${IMAGE_NAME}" \
+            "${DEFAULT_TAG}"
 
+      - name: Smoke Test Built Image
+        run: |
+          podman run --rm --entrypoint /usr/bin/bash "localhost/${IMAGE_NAME}:${DEFAULT_TAG}" -ceu '
+            echo "==> Checking core binaries..."
+            for bin in \
+              llama-server llama-cli \
+              scx_lavd scxctl \
+              earlyoom lact bees compsize \
+              scskiller nvidia-smi \
+              steam gamescope mangohud obs \
+              mise starship rex rex-rune \
+              flatseal fcitx5 kitty \
+              firefox zen-browser brave-origin \
+              unityhub android-studio blender dotnet javac; do
+              command -v "${bin}" >/dev/null || { echo "MISSING BINARY: ${bin}" >&2; exit 1; }
+            done
+
+            echo "==> Checking enabled systemd units..."
+            for unit in \
+              /etc/systemd/system/multi-user.target.wants/earlyoom.service \
+              /etc/systemd/system/multi-user.target.wants/scx_loader.service \
+              /etc/systemd/system/multi-user.target.wants/lactd.service \
+              /etc/systemd/system/multi-user.target.wants/libvirtd.service \
+              /etc/systemd/system/multi-user.target.wants/mheci-bees-autodetect.service \
+              /etc/systemd/system/multi-user.target.wants/mheci-flathub-tools.service \
+              /etc/systemd/system/sockets.target.wants/podman.socket; do
+              test -L "${unit}" || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
+            done
+
+            if test -L /etc/systemd/system/multi-user.target.wants/systemd-oomd.service; then
+              echo "ERROR: systemd-oomd.service should be disabled" >&2
+              exit 1
+            fi
+
+            echo "==> Checking system config files..."
+            for cfg in \
+              /usr/lib/bootc/kargs.d/10-mheci-nvidia.toml \
+              /etc/default/earlyoom \
+              /etc/systemd/zram-generator.conf \
+              /etc/environment.d/90-mheci-gpu-dev.conf \
+              /etc/scx_loader/config.toml \
+              /usr/share/ublue-os/just/60-custom.just; do
+              test -f "${cfg}" || { echo "MISSING CONFIG: ${cfg}" >&2; exit 1; }
+            done
+
+            echo "==> Smoke test passed!"
+          '
+
+      # Skip rechunking, tagging, pushing, and signing on PRs (saves ~7m per PR)
       # https://github.com/coreos/chunkah for more info
       - name: Rechunk with Chunkah
         id: rechunk
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           just rechunk \
-            ${IMAGE_NAME} \
-            ${DEFAULT_TAG}
+            "${IMAGE_NAME}" \
+            "${DEFAULT_TAG}"
 
       - name: Generate Build Tags
         id: gen-build-tags
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           alias_tags="$(just generate-build-tags \
-                        ${IMAGE_NAME} \
-                        ${DEFAULT_TAG})"
+                        "${IMAGE_NAME}" \
+                        "${DEFAULT_TAG}")"
 
           echo "Tags for this Action..."
           echo "${alias_tags}"
-          echo "alias_tags=${alias_tags}" >> $GITHUB_OUTPUT
+          echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
 
       - name: Tag Image
         id: tag-images
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
         run: |
@@ -105,8 +187,6 @@ jobs:
             "${DEFAULT_TAG}" \
             "${ALIAS_TAGS}"
 
-      # These `if` statements are so that pull requests for your custom images do not make it publish any packages under your name without you knowing
-      # They also check if the runner is on the default branch so that things like the merge queue (if you enable it), are going to work
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -123,22 +203,16 @@ jobs:
         run: |
           set -euox pipefail
           for tag in ${ALIAS_TAGS}; do
-            podman push --digestfile=/tmp/digestfile ${IMAGE_NAME}:${tag} ${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}
+            podman push --digestfile=/tmp/digestfile "${IMAGE_NAME}:${tag}" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
           done
 
           digest=$(< /tmp/digestfile)
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
-          echo "digest=${digest}" >> $GITHUB_OUTPUT
-
-      # This section is optional and only needs to be enabled if you plan on distributing
-      # your project for others to consume. You will need to create a public and private key
-      # using Cosign and save the private key as a repository secret in Github for this workflow
-      # to consume. For more details, review the image signing section of the README.
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         with:
-          # be careful when upgrading major versions
           cosign-release: 'v3.1.5'
 
       - name: Sign container image
@@ -151,6 +225,43 @@ jobs:
         run: |
           # https://github.com/containers/container-libs/issues/388
           # https://github.com/coreos/rpm-ostree/issues/5509
-          # use old bundle format, so we can use newer cosign 3.X.X instead of 2.X.X
-          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY ${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}
+          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"
 
+      - name: Verify container signature
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          DIGEST: ${{ steps.push-image.outputs.digest }}
+        run: |
+          cosign verify --new-bundle-format=false --key cosign.pub "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"
+
+      - name: Open or update CI failure issue (scheduled builds)
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create ci-failure --color B60205 --description "Automated scheduled CI build failure" --force
+          EXISTING="$(gh issue list --label ci-failure --state open --json number --jq '.[0].number // empty')"
+          BODY="Scheduled weekly build failed on \`${GITHUB_SHA}\`.\n\n- Workflow run: ${RUN_URL}\n- This issue will auto-close once the next \`main\` build succeeds."
+          if [[ -n "${EXISTING}" ]]; then
+            gh issue comment "${EXISTING}" --body "$(printf '%b' "${BODY}")"
+          else
+            gh issue create \
+              --title "Scheduled weekly OS build failed" \
+              --label ci-failure \
+              --body "$(printf '%b' "${BODY}")"
+          fi
+
+      - name: Auto-close CI failure issue on recovery
+        if: success() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DIGEST: ${{ steps.push-image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          EXISTING="$(gh issue list --label ci-failure --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "${EXISTING}" ]]; then
+            gh issue close "${EXISTING}" --comment "Resolved by passing build ${RUN_URL} (\`${DIGEST}\`)."
+          fi

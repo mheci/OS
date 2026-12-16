@@ -38,8 +38,12 @@ for mp in / /var/home /home; do
     SIZE_BYTES="${SIZE_BYTES:-1000000000000}"
 
     SIZE_TB="$(((SIZE_BYTES + 500000000000) / 1000000000000))"
-    ((SIZE_TB < MIN_FS_TB)) && SIZE_TB="${MIN_FS_TB}"
-    ((SIZE_TB > MAX_FS_TB)) && SIZE_TB="${MAX_FS_TB}"
+    if ((SIZE_TB < MIN_FS_TB)); then
+        SIZE_TB="${MIN_FS_TB}"
+    fi
+    if ((SIZE_TB > MAX_FS_TB)); then
+        SIZE_TB="${MAX_FS_TB}"
+    fi
 
     DB_SIZE="$((SIZE_TB * HASH_SIZE_MB_PER_TB * 1024 * 1024))"
     MEM_THRESH_MB="$((DB_SIZE / 1024 / 1024))"
