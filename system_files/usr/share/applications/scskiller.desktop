@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=SCSKiller
+GenericName=Shader Compilation Stutter Killer
+Comment=Pre-compile game shaders to eliminate shader compilation stutters
+Exec=/usr/bin/scskiller
+Icon=scskiller
+Terminal=false
+Type=Application
+Categories=Game;Utility;
+StartupNotify=true

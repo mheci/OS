@@ -1,0 +1,12 @@
+[Unit]
+Description=Auto-configure beesd Btrfs deduplication for root/home filesystems
+After=local-fs.target
+ConditionPathExists=/usr/bin/beesd
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mheci-bees-autodetect
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -50,3 +50,29 @@ done
 mkdir -p /usr/share/icons/hicolor/scalable/apps
 curl -fsSLo /usr/share/icons/hicolor/scalable/apps/godot.svg \
     https://raw.githubusercontent.com/godotengine/godot/master/editor/icons/Godot.svg
+
+# --- SCSKiller (Shader Compilation Stutter Killer) ---
+# Extract official Linux AppImage into immutable /opt/scskiller (runs natively without FUSE overhead)
+echo "==> Downloading & extracting SCSKiller..."
+curl -fsSLo /tmp/SCSKiller-x86_64.AppImage \
+    https://github.com/BlueHeisenberg/SCSKiller/releases/latest/download/SCSKiller-x86_64.AppImage
+chmod +x /tmp/SCSKiller-x86_64.AppImage
+mkdir -p /tmp/scskiller-extract /opt/scskiller
+(
+    cd /tmp/scskiller-extract
+    /tmp/SCSKiller-x86_64.AppImage --appimage-extract >/dev/null
+)
+cp -a /tmp/scskiller-extract/squashfs-root/. /opt/scskiller/
+chmod -R a+rX /opt/scskiller
+chmod 0755 /opt/scskiller/AppRun
+ln -sf /opt/scskiller/AppRun /usr/bin/scskiller
+
+# Install SCSKiller icon if bundled in the AppImage
+SCS_ICON="$(find /opt/scskiller -maxdepth 2 -type f \( -name '*.png' -o -name '*.svg' \) | head -n 1 || true)"
+if [[ -n "${SCS_ICON}" ]]; then
+    mkdir -p /usr/share/pixmaps
+    cp -f "${SCS_ICON}" "/usr/share/pixmaps/scskiller.${SCS_ICON##*.}"
+fi
+
+# Refresh font cache for newly installed Nerd Fonts
+fc-cache -f || true

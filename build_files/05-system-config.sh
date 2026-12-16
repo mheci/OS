@@ -18,10 +18,18 @@ fi
 # Enable system services
 systemctl enable podman.socket
 systemctl enable scx_loader.service
+systemctl enable lactd.service
 systemctl enable libvirtd.service
+systemctl enable mheci-bees-autodetect.service
+systemctl enable mheci-flathub-tools.service
 
 if systemctl list-unit-files nvidia-powerd.service >/dev/null 2>&1; then
     systemctl enable nvidia-powerd.service || true
+fi
+
+# Allow KDE Connect through firewalld by default
+if command -v firewall-offline-cmd >/dev/null 2>&1; then
+    firewall-offline-cmd --add-service=kdeconnect || true
 fi
 
 # Ensure Rex network services stay disabled (local-only Unix socket via `ujust setup-rex-local`)

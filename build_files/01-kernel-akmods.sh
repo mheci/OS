@@ -50,6 +50,8 @@ dnf5 versionlock add \
 # Install useful common & extra OGC kmods when present in the akmods OCI images
 shopt -s nullglob
 KMOD_RPMS=(
+    /tmp/rpms/akmods/common/*openrazer*.rpm
+    /tmp/rpms/akmods/kmods/*openrazer*.rpm
     /tmp/rpms/akmods/common/*v4l2loopback*.rpm
     /tmp/rpms/akmods/kmods/*v4l2loopback*.rpm
     /tmp/rpms/akmods/common/*xone*.rpm

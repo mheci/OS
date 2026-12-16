@@ -35,29 +35,49 @@ curl -fsSLo /tmp/rex-linux-archive-key.asc https://pkg.shuv.dev/rex-linux-archiv
 rpm --import /tmp/rex-linux-archive-key.asc
 curl -fsSLo /etc/yum.repos.d/rex-rune.repo https://pkg.shuv.dev/rpm/dnf/rex-rune.repo
 
+# 4b. Add OpenRazer OBS repo for Fedora 45 (userspace daemon/python libs; kmod comes from akmods:ogc-45)
+dnf5 config-manager addrepo --overwrite \
+    --from-repofile="https://download.opensuse.org/repositories/hardware:/razer/Fedora_${FEDORA_VER}/hardware:razer.repo"
+
 # 5. Install Terra packages (prefer Terra over COPR/Fedora where Terra tracks fresher upstream releases)
 # Explicitly exclude gamemode, Fedora mangohud, and Fedora gamescope (weak deps of faugus-launcher)
 dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
     scx-scheds \
     scx-tools \
+    lact \
+    VK_hdr_layer \
+    polychromatic \
     steam \
     faugus-launcher \
     heroic-games-launcher \
     terra-gamescope \
-    terra-mangohud \
+    terra-gamescope-libs.x86_64 \
+    terra-gamescope-libs.i686 \
+    terra-mangohud.x86_64 \
+    terra-mangohud.i686 \
     protonplus \
     zen-browser \
     vesktop \
     android-studio \
     android-udev-rules \
     mise \
-    starship
+    starship \
+    jetbrainsmono-nerd-fonts \
+    firacode-nerd-fonts \
+    cascadiacode-nerd-fonts \
+    geistmono-nerd-fonts \
+    hack-nerd-fonts \
+    iosevka-nerd-fonts \
+    meslo-nerd-fonts \
+    nerdfontssymbolsonly-nerd-fonts
 
-# 6. Install Brave Origin, UnityHub, and Rex Rune from their official repos
+# 6. Install Brave Origin, UnityHub, Rex Rune, and OpenRazer userspace daemon from their official repos
 dnf5 -y install \
     brave-origin \
     unityhub \
-    rex-rune
+    rex-rune \
+    openrazer-daemon \
+    python3-openrazer
 
 # 7. Install official Superlogical Rex server/CLI package (local Unix socket use; no remote daemon enabled)
 curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
@@ -68,8 +88,17 @@ curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
 dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     firefox \
     kitty \
+    kde-connect \
+    flatseal \
+    bees \
+    compsize \
+    fuse \
+    fuse-libs \
     blender \
     obs-studio \
+    obs-studio-plugin-vkcapture \
+    obs-studio-plugin-vkcapture-hook-libs.x86_64 \
+    obs-studio-plugin-vkcapture-hook-libs.i686 \
     fcitx5 \
     fcitx5-qt \
     minisign \
@@ -130,7 +159,7 @@ if rpm --query gamemode >/dev/null 2>&1; then
 fi
 
 # Disable third-party build repos so the final bootc runtime has a clean repo config
-for repo in /etc/yum.repos.d/terra*.repo /etc/yum.repos.d/brave-browser.repo /etc/yum.repos.d/unityhub.repo /etc/yum.repos.d/rex-rune.repo /etc/yum.repos.d/rex*.repo; do
+for repo in /etc/yum.repos.d/terra*.repo /etc/yum.repos.d/brave-browser.repo /etc/yum.repos.d/unityhub.repo /etc/yum.repos.d/rex-rune.repo /etc/yum.repos.d/rex*.repo /etc/yum.repos.d/hardware*razer*.repo; do
     if [[ -f "${repo}" ]]; then
         sed -i 's/^enabled=1/enabled=0/g' "${repo}"
     fi

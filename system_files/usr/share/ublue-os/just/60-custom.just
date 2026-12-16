@@ -105,12 +105,27 @@ setup-cuda-distrobox:
         --yes
     echo "Created 'cuda-dev'. Enter with: distrobox enter cuda-dev"
 
-# Add current user to libvirt and kvm groups for KVM/QEMU and Android Emulator hardware acceleration
+# Add current user to libvirt, kvm, and plugdev groups (KVM/Android Emulator & OpenRazer)
 setup-virt-groups:
     #!/usr/bin/env bash
     set -euo pipefail
-    sudo usermod -aG libvirt,kvm "${USER}"
-    echo "Added ${USER} to libvirt and kvm groups. Log out and back in to apply."
+    sudo usermod -aG libvirt,kvm,plugdev "${USER}"
+    systemctl --user enable --now openrazer-daemon.service || true
+    echo "Added ${USER} to libvirt, kvm, and plugdev groups. Log out and back in to apply."
+
+# Install Warehouse and Gear Lever from Flathub (also auto-installed on first online boot)
+setup-flatpak-tools:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install --system --noninteractive -y flathub io.github.flattool.Warehouse it.mijorus.gearlever
+
+# Show automated beesd Btrfs deduplication timer status and configs
+bees-status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    systemctl list-timers 'beesd@*' --all
+    ls -la /etc/bees/ 2>/dev/null || echo "No /etc/bees configs yet."
 
 # Configure local-only Rex user server (Unix socket only; no remote listeners)
 setup-rex-local:

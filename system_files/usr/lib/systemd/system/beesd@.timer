@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Btrfs extent deduplication via bees (%i)
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Automatically configure and enable daily beesd Btrfs deduplication for root/home filesystems
+# (reduces disk usage from duplicate Wine/Proton prefix files safely with bounded RAM & idle I/O).
+set -euo pipefail
+
+MIN_FS_TB=1
+MAX_FS_TB=4
+HASH_SIZE_MB_PER_TB=512
+
+SAMPLE_CONF=""
+for candidate in /etc/bees/beesd.conf.sample /usr/etc/bees/beesd.conf.sample /usr/share/doc/bees/beesd.conf.sample; do
+    if [[ -f "${candidate}" ]]; then
+        SAMPLE_CONF="${candidate}"
+        break
+    fi
+done
+
+mkdir -p /etc/bees
+
+# Collect unique Btrfs UUIDs backing / and /var/home (or /home)
+declare -A SEEN_UUIDS=()
+for mp in / /var/home /home; do
+    if ! findmnt -n -o FSTYPE "${mp}" 2>/dev/null | grep -qx "btrfs"; then
+        continue
+    fi
+    UUID="$(findmnt -n -o UUID "${mp}" 2>/dev/null || true)"
+    if [[ -z "${UUID}" || -n "${SEEN_UUIDS[${UUID}]:-}" ]]; then
+        continue
+    fi
+    SEEN_UUIDS["${UUID}"]=1
+
+    if [[ -f "/etc/bees/${UUID}.conf" ]]; then
+        systemctl enable --now "beesd@${UUID}.timer" 2>/dev/null || true
+        continue
+    fi
+
+    SIZE_BYTES="$(lsblk --fs --list --noheadings --bytes --output UUID,SIZE | awk -v u="${UUID}" '$1 == u {print $2; exit}')"
+    SIZE_BYTES="${SIZE_BYTES:-1000000000000}"
+
+    SIZE_TB="$(((SIZE_BYTES + 500000000000) / 1000000000000))"
+    ((SIZE_TB < MIN_FS_TB)) && SIZE_TB="${MIN_FS_TB}"
+    ((SIZE_TB > MAX_FS_TB)) && SIZE_TB="${MAX_FS_TB}"
+
+    DB_SIZE="$((SIZE_TB * HASH_SIZE_MB_PER_TB * 1024 * 1024))"
+    MEM_THRESH_MB="$((DB_SIZE / 1024 / 1024))"
+
+    if [[ -n "${SAMPLE_CONF}" ]]; then
+        cp "${SAMPLE_CONF}" "/etc/bees/${UUID}.conf"
+        sed -i "s/^UUID=.*/UUID=${UUID}/" "/etc/bees/${UUID}.conf"
+        sed -i "s/^#* *DB_SIZE=.*/DB_SIZE=${DB_SIZE}/" "/etc/bees/${UUID}.conf"
+        sed -i "s/^#* *OPTIONS=.*/OPTIONS=\"--strip-paths --no-timestamps --thread-factor 0.125 --thread-min 1 --throttle-factor 100 --verbose 5\"/" "/etc/bees/${UUID}.conf"
+    else
+        cat <<EOF > "/etc/bees/${UUID}.conf"
+UUID=${UUID}
+DB_SIZE=${DB_SIZE}
+OPTIONS="--strip-paths --no-timestamps --thread-factor 0.125 --thread-min 1 --throttle-factor 100 --verbose 5"
+EOF
+    fi
+
+    mkdir -p "/etc/systemd/system/beesd@${UUID}.service.d"
+    cat <<EOF > "/etc/systemd/system/beesd@${UUID}.service.d/mem-guard.conf"
+[Service]
+ExecCondition=/bin/sh -c "test \$(free -m | awk '/^Mem:/ {print \$7}') -gt ${MEM_THRESH_MB}"
+EOF
+
+    systemctl daemon-reload
+    systemctl enable --now "beesd@${UUID}.timer"
+done
