@@ -36,8 +36,8 @@ rpm --import /tmp/rex-linux-archive-key.asc
 curl -fsSLo /etc/yum.repos.d/rex-rune.repo https://pkg.shuv.dev/rpm/dnf/rex-rune.repo
 
 # 5. Install Terra packages (prefer Terra over COPR/Fedora where Terra tracks fresher upstream releases)
-# Explicitly exclude gamemode (recommended weakly by faugus-launcher)
-dnf5 -y install --exclude=gamemode --exclude=gamemode-devel \
+# Explicitly exclude gamemode, Fedora mangohud, and Fedora gamescope (weak deps of faugus-launcher)
+dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
     scx-scheds \
     scx-tools \
     steam \
@@ -65,7 +65,7 @@ curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
 # 8. Install Fedora + Negativo17 fedora-multimedia packages:
 #    Desktop, browsers, terminals, Superwhisper KDE deps (fcitx5 + minisign), codecs & thumbnailers,
 #    gaming udev, .NET SDK, Android dev, native Rust/Iced/Flutter dev libs, containers.dev, and KVM/libvirt.
-dnf5 -y install --exclude=gamemode \
+dnf5 -y install --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     firefox \
     kitty \
     blender \
