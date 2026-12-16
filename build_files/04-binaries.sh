@@ -49,4 +49,4 @@ done
 # Fetch official Godot icon for the mise-backed Godot desktop entry
 mkdir -p /usr/share/icons/hicolor/scalable/apps
 curl -fsSLo /usr/share/icons/hicolor/scalable/apps/godot.svg \
-    https://raw.githubusercontent.com/godotengine/godot/master/icon.svg
+    https://raw.githubusercontent.com/godotengine/godot/master/editor/icons/Godot.svg
