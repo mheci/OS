@@ -1,357 +1,97 @@
-# image-template
+# mheci/OS
 
-This repository is meant to be a template for building your own custom [bootc](https://github.com/bootc-dev/bootc) image. This template is the recommended way to make customizations to any image published by the Universal Blue Project.
+[![Build container image](https://github.com/mheci/OS/actions/workflows/build.yml/badge.svg)](https://github.com/mheci/OS/actions/workflows/build.yml)
+[![Cleanup old GHCR images](https://github.com/mheci/OS/actions/workflows/clean.yml/badge.svg)](https://github.com/mheci/OS/actions/workflows/clean.yml)
 
-# Community
+Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **Universal Blue Fedora Kinoite 45 (KDE Plasma)** with the **Open Gaming Collective (OGC)** kernel, **NVIDIA Open** drivers, hybrid **CUDA / `llama.cpp`**, native gaming/dev/Android/AI agent toolchains, and fully autonomous CI.
 
-If you have questions about this template after following the instructions, try the following spaces:
-- [Universal Blue Forums](https://universal-blue.discourse.group/)
-- [Universal Blue Discord](https://discord.gg/8RZGC3uFzA)
-- [bootc discussion forums](https://github.com/bootc-dev/bootc/discussions) - This is not an Universal Blue managed space, but is an excellent resource if you run into issues with building bootc images.
+- **OCI Image:** `ghcr.io/mheci/os:latest`
+- **Build Cadence:** Weekly (Sundays 10:05 UTC) + push to `main`, rechunked via `chunkah`, signed and verified with Cosign (`cosign.pub`)
 
-# How to Use
+---
 
-To get started on your first bootc image, simply read and follow the steps in the next few headings.
-If you prefer instructions in video form, TesterTech created an excellent tutorial, embedded below.
+## Integrations & Stack
 
-[![Video Tutorial](https://img.youtube.com/vi/IxBl11Zmq5w/0.jpg)](https://www.youtube.com/watch?v=IxBl11Zmq5wE)
+### Base, Kernel, GPU & Display
+- **Base OS:** `ghcr.io/ublue-os/kinoite-main:45` (immutable `/opt` enabled for `/opt`-installing native RPMs)
+- **Kernel & Kmods:** `ublue-os/akmods:ogc-45` + `akmods-extra:ogc-45` (`openrazer`, `v4l2loopback`, `xone`, `kvmfr`, `zenergy`, `nct6687d`, `ryzen_smu`, `gcadapter_oc`, `new-lg4ff`)
+- **NVIDIA & Multi-GPU:**
+  - `ublue-os/akmods-nvidia-open:ogc-45` (matched `nvidia-open` driver, CUDA runtime libs, NVIDIA Container Toolkit / CDI, 32-bit multilib, `libva-nvidia-driver`)
+  - [cardwire](https://github.com/OpenGamingCollective/cardwire) + `cardwire-gui` (`cardwired.service`, replacing `switcheroo-control` & `supergfxctl`)
+  - **LACT** (`lact` + `lactd.service`) for GPU fan/power/clock control
+  - **HDR & VRR:** Native KDE Plasma 6 Wayland HDR/VRR + `ENABLE_HDR_WSI=1` + [ScopeBuddy](https://github.com/OpenGamingCollective/ScopeBuddy) (`scopebuddy` / `scb`, `SCB_AUTO_RES=1`, `SCB_AUTO_HDR=1`, `SCB_AUTO_VRR=1`)
+  - **Shader Caching & HW Decode:** System-wide VA-API (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `MOZ_DISABLE_RDD_SANDBOX=1`), 12 GB NVIDIA (`__GL_SHADER_DISK_CACHE_SIZE=12884901888`) and Mesa (`12G`) persistent shader caches
+- **CPU Scheduler:** `scx-scheds` + `scx-tools` (Terra) with `scx_loader.service` defaulting to **`scx_lavd`**
+- **Kernel Arguments (`10-mheci-nvidia.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`
 
-## Step 0: Prerequisites
+### System Reliability & Storage Automation
+- **OOM Handling:** **`earlyoom`** (replacing `systemd-oomd`) + **16 GB `zstd` zram** (`zram-generator.conf`), tuned for 32 GB RAM with `AND` thresholds (`1.6 GB` SIGTERM / `800 MB` SIGKILL), protecting Plasma/Wayland/PipeWire/terminals/daemons while sacrificing runaway compilers, browser tabs, Gradle, or `llama-server` first
+- **Btrfs Deduplication (`bees`):** Automated `mheci-bees-autodetect.service` + daily `beesd@.timer` (30m timeout, idle I/O, bounded RAM guard) to deduplicate Wine/Proton prefixes on Btrfs `/` and `/var/home`, plus `compsize`
+- **Sysctls (`99-mheci-tuning.conf`):** `vm.max_map_count=2147483642`, high `inotify` watches (`524288`), zram-optimal `vm.swappiness=100` / `vm.page-cluster=0`
 
-These steps assume you have the following:
-- A Github Account
-- A machine running a bootc image (e.g. Bazzite, Bluefin, Aurora, or Fedora Atomic)
-- Experience installing and using CLI programs
+### Hybrid CUDA & Local AI
+- **Host Native `llama.cpp` CUDA:** Multi-stage extraction from `ghcr.io/ggml-org/llama.cpp:full-cuda` into `/usr/bin/llama-*` + `/usr/lib64/llama-cpp/` (bundling `libcudart`, `libcublas`, `libcublasLt`, `libnccl`), verified with `ldd` in CI
+- **Full `nvcc` CUDA Dev:** Containerized via Podman CDI + `ujust setup-cuda-distrobox`
 
-## Step 1: Preparing the Template
+### Gaming, Capture & Peripherals
+- **Launchers & Layers (Terra / Fedora native RPMs, no GameMode):** `steam`, `faugus-launcher`, `heroic-games-launcher`, `terra-gamescope` (+ `x86_64`/`i686` libs), `terra-mangohud` (`x86_64`/`i686`), `ScopeBuddy`, `protonplus`, `steam-devices`
+- **Shader Pre-compilation:** [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller) extracted natively into `/opt/scskiller` (`/usr/bin/scskiller` + desktop launcher)
+- **Capture & Creative:** `obs-studio` (NVENC) + [OBS VkCapture](https://github.com/nowrep/obs-vkcapture) (`obs-studio-plugin-vkcapture` + 64/32-bit hook libs), `blender`, `vesktop`
+- **Peripherals:** Signed `kmod-openrazer` + `openrazer-daemon` + `python3-openrazer` + `polychromatic`
 
-### Step 1a: Copying the Template
+### Game Dev, Android Dev, Native Runtimes & Agent CLI Tools
+- **Game & Android Dev (Host):** `unityhub` (official RPM repo), `.NET 10 SDK` (`dotnet-sdk-10.0`), `android-studio`, `android-tools` (`adb`/`fastboot`), `android-udev-rules`, `scrcpy`, OpenJDK 25, global `ANDROID_HOME=~/Android/Sdk`, KVM/QEMU + `libvirt` + `virt-manager` + `edk2-ovmf` + `swtpm`
+- **Native Runtimes (on `/usr/bin` for non-interactive agent tool calls):** `bun`, `deno`, `nodejs`/`npm`/`npx`, `uv`/`uvx`
+- **C/C++/Rust/Iced/Flutter Build Headers & `containers.dev`:** `gcc`, `g++`, `clang`, `mold`, `cmake`, `ninja-build`, `pkgconf`, Wayland/Vulkan/xkbcommon/fontconfig/OpenSSL/GTK3/xz `-devel`, `podman-docker` + `podman.socket`, `distrobox`
+- **CLI & Scripting Suite:** `mise`, `starship`, `fastfetch`, `curl`, `aria2` (`aria2c`), `mpv`, `wl-clipboard`, `ydotool` (+ `/dev/uinput` udev rule), `jq`, `yq`, `ripgrep`, `fd-find`, `bat`, `eza`, `fzf`, `zoxide`, `btop`, `tree`, `bc`, `socat`, `rsync`, `7zip`, `lsof`, `strace`, `bind-utils`, `nmap-ncat`, `sqlite`, `poppler-utils`, `ImageMagick`, `ShellCheck`, `hyperfine`, `git`, `gh`, `tmux`
 
-Select `Use this Template` on this page. You can set the name and description of your repository to whatever you would like, but all other settings should be left untouched.
+### Desktop, Browsers, Terminals, Fonts & Packaging Utilities
+- **Browsers:** Native `firefox`, `zen-browser` (Terra), `brave-origin` (Brave RPM repo)
+- **Terminals & Prompt:** `kitty`, **Rex** + [Rex Rune](https://github.com/shuv1337/rex-rune) (local-only Unix socket; network services disabled), `starship`
+- **Nerd Fonts (Terra):** JetBrainsMono, FiraCode, CascadiaCode, GeistMono, Hack, Meslo, and NerdFontsSymbolsOnly
+- **Desktop & Media:** `kde-connect` (firewalld service enabled), full Negativo17 codecs (`ffmpeg`, GStreamer `good`/`bad`/`ugly`/`libav`/`vaapi`) & KDE thumbnailers (`ffmpegthumbs`, `kdegraphics-thumbnailers`, `kf6-kimageformats`, `qt6-qtimageformats`), `fcitx5` + `fcitx5-qt` + `minisign` (Superwhisper KDE Plasma prerequisites)
+- **Flatpak & AppImage Utilities:** Native `flatseal` + `fuse`/`fuse-libs`, plus automated first-boot Flathub installation of [Warehouse](https://github.com/flattool/warehouse) and [Gear Lever](https://github.com/mijorus/gearlever) via `mheci-flathub-tools.service`
 
-Once you have finished copying the template, you need to enable the Github Actions workflows for your new repository.
-To enable the workflows, go to the `Actions` tab of the new repository and click the button to enable workflows.
+### Runtime-Updatable User Layer (`ujust` + `mise`)
+Managed in `system_files/usr/share/ublue-os/just/60-custom.just` so fast-moving tools update without OS rebuilds or reboots:
+- **`mise` globals:** `node@lts`, `bun`, `rust`, `java@temurin-21`, `flutter`, `gradle`, `kotlin`, `godot` (standard GDScript), `ruff`, `ty`, `shfmt`, `opencode`, `codex`, `t3code`, `@devcontainers/cli`
+- **Self-updating native `~/.local` apps:** `claude-code`, `zed`, `superwhisper` (official Linux installer), `antigravity` helper (`ujust setup-antigravity <tarball>`)
+- **Writable SDKs & Containers:** Android cmdline-tools/NDK/CMake into `~/Android/Sdk`, `cuda-dev` Distrobox (`nvidia/cuda:12.8.1-devel-ubuntu24.04`), local `rex server install`, and user groups (`libvirt`, `kvm`, `plugdev`, `input`)
 
-### Step 1b: Cloning the New Repository
+---
 
-Here I will defer to the much superior GitHub documentation on the matter. You can use whichever method is easiest.
-[GitHub Documentation](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository)
+## Install & First Boot
 
-Once you have the repository on your local drive, proceed to the next step.
-
-## Step 2: Initial Setup
-
-### Step 2a: Creating a Cosign Key
-
-Container signing is important for end-user security and is enabled on all Universal Blue images. By default the image builds *will fail* if you don't.
-
-First, install the [cosign CLI tool](https://edu.chainguard.dev/open-source/sigstore/cosign/how-to-install-cosign/#installing-cosign-with-the-cosign-binary)
-With the cosign tool installed, run inside your repo folder:
-
+### Switch from an Existing Fedora Atomic / uBlue System
 ```bash
-COSIGN_PASSWORD="" cosign generate-key-pair
+sudo bootc switch ghcr.io/mheci/os:latest
+systemctl reboot
 ```
 
-The signing key will be used in GitHub Actions and will not work if it is password protected.
-
-> [!WARNING]
-> Be careful to *never* accidentally commit `cosign.key` into your git repo. If this key goes out to the public, the security of your repository is compromised.
-
-Next, you need to add the key to GitHub. This makes use of GitHub's secret signing system.
-
-<details>
-    <summary>Using the Github Web Interface (preferred)</summary>
-
-Go to your repository settings, under `Secrets and Variables` -> `Actions`
-![image](https://user-images.githubusercontent.com/1264109/216735595-0ecf1b66-b9ee-439e-87d7-c8cc43c2110a.png)
-Add a new secret and name it `SIGNING_SECRET`, then paste the contents of `cosign.key` into the secret and save it. Make sure it's the .key file and not the .pub file. Once done, it should look like this:
-![image](https://user-images.githubusercontent.com/1264109/216735690-2d19271f-cee2-45ac-a039-23e6a4c16b34.png)
-</details>
-<details>
-<summary>Using the Github CLI</summary>
-
-If you have the `github-cli` installed, run:
-
+### First-Boot Setup
 ```bash
-gh secret set SIGNING_SECRET < cosign.key
+# If Secure Boot is enabled:
+ujust enroll-secure-boot-key
+
+# Provision user-layer AI agents, mise runtimes, Superwhisper, Android SDK, Rex local server, CUDA Distrobox, and groups:
+ujust setup-all
+
+# Update all user-layer tools anytime without rebooting:
+ujust update-user-tools
 ```
-</details>
 
-### Step 2b: Choosing Your Base Image
-
-To choose a base image, simply modify the line in the container file starting with `FROM`. This will be the image your image derives from, and is your starting point for modifications.
-For a base image, you can choose any of the Universal Blue images or start from a Fedora Atomic system. Below this paragraph is a dropdown with a non-exhaustive list of potential base images.
-
-<details>
-    <summary>Base Images</summary>
-
-- Bazzite: `ghcr.io/ublue-os/bazzite:stable`
-- Aurora: `ghcr.io/ublue-os/aurora:stable`
-- Bluefin: `ghcr.io/ublue-os/bluefin:stable`
-- Universal Blue Silverblue: `ghcr.io/ublue-os/silverblue-main:latest`
-- Universal Blue Kinoite: `ghcr.io/ublue-os/kinoite-main:latest`
-- Fedora: `quay.io/fedora/fedora-bootc:44`
-
-You can find more Universal Blue images on the [packages page](https://github.com/orgs/ublue-os/packages).
-</details>
-
-If you don't know which image to pick, choosing the one your system is currently on is the best bet for a smooth transition. To find out what image your system currently uses, run the following command:
+### Verify Image Signature
 ```bash
-sudo bootc status
-```
-This will show you all the info you need to know about your current image. The image you are currently on is displayed after `Booted image:`. Paste that information after the `FROM` statement in the Containerfile to set it as your base image.
-
-### Adding NVIDIA drivers
-
-The standalone `base-nvidia`, `silverblue-nvidia`, and `kinoite-nvidia` images have been retired following [ublue-os/main#927](https://github.com/ublue-os/main/issues/927). To add NVIDIA drivers to your own image, use the installer included in [akmods](https://github.com/ublue-os/akmods).
-
-For Silverblue on Fedora 44, keep the `ctx` stage in your `Containerfile` and replace the default Bazzite `FROM` line with:
-
-```dockerfile
-FROM ghcr.io/ublue-os/akmods-nvidia-open:main-44 AS nvidia-akmods
-FROM ghcr.io/ublue-os/silverblue-main:44
+cosign verify --new-bundle-format=false --key cosign.pub ghcr.io/mheci/os:latest
 ```
 
-Add the NVIDIA RPM mount to the existing `RUN` instruction:
-
-```dockerfile
-RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
-    --mount=type=cache,dst=/var/cache \
-    --mount=type=cache,dst=/var/log \
-    --mount=type=tmpfs,dst=/tmp \
-    --mount=type=bind,from=nvidia-akmods,source=/rpms,target=/tmp/akmods-rpms \
-    /ctx/build.sh
-```
-
-Then add this to the end of `build_files/build.sh` to install the drivers and rebuild the initramfs:
-
-```bash
-IMAGE_NAME=silverblue /tmp/akmods-rpms/ublue-os/nvidia-install.sh
-
-KERNEL_VERSION="$(rpm -q --queryformat='%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)"
-export DRACUT_NO_XATTR=1
-dracut --no-hostonly --kver "$KERNEL_VERSION" --reproducible --add ostree \
-    -f "/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
-chmod 0600 "/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
-```
-
-The base and akmods images must use the same Fedora release and exact kernel version. This example is for Universal Blue `*-main` images, not bases that already include NVIDIA drivers or use a custom kernel.
-
-Check [akmods hardware support](https://github.com/ublue-os/akmods#nvidia-hardware-support) before choosing a driver variant. With Secure Boot enabled, run `ujust enroll-secure-boot-key` on the installed system and complete enrollment at reboot.
-
-### Step 2c: Changing Names
-
-Change the `IMAGE_NAME` and `REPO_ORGANIZATION` variable inside the `image-template.env`
-
-To commit and push all the files changed and added in step 2 into your Github repository:
-```bash
-git add Containerfile image-template.env cosign.pub
-git commit -m "Initial Setup"
-git push
-```
-Once pushed, go look at the Actions tab on your Github repository's page.  The green checkmark should be showing on the top commit, which means your new image is ready!
-
-## Step 3: Switch to Your Image
-
-From your bootc system, run the following command substituting in your Github username and image name where noted.
-```bash
-sudo bootc switch ghcr.io/<username>/<image_name>
-```
-This should queue your image for the next reboot, which you can do immediately after the command finishes. You have officially set up your custom image! See the following section for an explanation of the important parts of the template for customization.
-
-# Repository Contents
-
-## Containerfile
-
-The [Containerfile](./Containerfile) defines the operations used to customize the selected image.This file is the entrypoint for your image build, and works exactly like a regular podman Containerfile. For reference, please see the [Podman Documentation](https://docs.podman.io/en/latest/Introduction.html).
-
-## build.sh
-
-The [build.sh](./build_files/build.sh) file is called from your Containerfile. It is the best place to install new packages or make any other customization to your system. There are customization examples contained within it for your perusal.
-
-## build.yml
-
-The [build.yml](./.github/workflows/build.yml) Github Actions workflow creates your custom OCI image and publishes it to the Github Container Registry (GHCR). By default, the image name will match the Github repository name.
-
-# Building Disk Images
-
-This template provides an out of the box workflow for creating disk images (ISO, qcow, raw) for your custom OCI image which can be used to directly install onto your machines.
-
-This template provides a way to upload the disk images that is generated from the workflow to a S3 bucket. The disk images will also be available as an artifact from the job, if you wish to use an alternate provider. To upload to S3 we use [rclone](https://rclone.org/) which is able to use [many S3 providers](https://rclone.org/s3/).
-
-## Setting Up ISO Builds
-
-The [build-disk.yml](./.github/workflows/build-disk.yml) Github Actions workflow creates a disk image from your OCI image by utilizing the [bootc-image-builder](https://osbuild.org/docs/bootc/). In order to use this workflow you must complete the following steps:
-
-1. Modify `disk_config/iso.toml` to point to your custom container image before generating an ISO image.
-2. If you changed your image name from the default in `build.yml` then in the `build-disk.yml` file edit the `IMAGE_REGISTRY`, `IMAGE_NAME` and `DEFAULT_TAG` environment variables with the correct values. If you did not make changes, skip this step.
-3. Finally, if you want to upload your disk images to S3 then you will need to add your S3 configuration to the repository's Action secrets. This can be found by going to your repository settings, under `Secrets and Variables` -> `Actions`. You will need to add the following
-  - `S3_PROVIDER` - Must match one of the values from the [supported list](https://rclone.org/s3/)
-  - `S3_BUCKET_NAME` - Your unique bucket name
-  - `S3_ACCESS_KEY_ID` - It is recommended that you make a separate key just for this workflow
-  - `S3_SECRET_ACCESS_KEY` - See above.
-  - `S3_REGION` - The region your bucket lives in. If you do not know then set this value to `auto`.
-  - `S3_ENDPOINT` - This value will be specific to the bucket as well.
-
-Once the workflow is done, you'll find the disk images either in your S3 bucket or as part of the summary under `Artifacts` after the workflow is completed.
-
-# Artifacthub
-
-This template comes with the necessary tooling to index your image on [artifacthub.io](https://artifacthub.io). Use the `artifacthub-repo.yml` file at the root to verify yourself as the publisher. This is important to you for a few reasons:
-
-- The value of artifacthub is it's one place for people to index their custom images, and since we depend on each other to learn, it helps grow the community. 
-- You get to see your pet project listed with the other cool projects in Cloud Native.
-- Since the site puts your README front and center, it's a good way to learn how to write a good README, learn some marketing, finding your audience, etc. 
-
-[Discussion Thread](https://universal-blue.discourse.group/t/listing-your-custom-image-on-artifacthub/6446)
-
-# Justfile Documentation
-
-The `Justfile` contains various commands and configurations for building and managing container images and virtual machine images using Podman and other utilities. It is also used inside Github Actions.
-
-## Required Utilities
-
-Container build:
-- [just](https://just.systems/man/en/introduction.html)
-- [podman](https://docs.podman.io/en/latest)
-- [jq](https://jqlang.org)
-
-These are usually preinstalled on Universal Blue's Bootc Images.
-
-Linting:
-- shfmt
-- shellcheck
-
-## Environment Variables
-
-These are all sourced from the `image-template.env` file.
-
-- `image_name`: The name of the image (default: "image-template").
-- `default_tag`: The default tag for the image (default: "latest").
-- `bib_image`: The Bootc Image Builder (BIB) image (default: "quay.io/centos-bootc/bootc-image-builder:latest").
-
-## Building The Image
-
-All these recipes will work (with default values) without supplying any arguments to them, e.g. `just build`
-
-### `just build`
-
-Builds a container image using Podman.
-
-```bash
-just build $target_image $tag
-```
-
-Arguments:
-- `$target_image`: The tag you want to apply to the image (default: `$image_name`).
-- `$tag`: The tag for the image (default: `$default_tag`).
-
-### Rechunking
-We can flatten the layers of container images to make sure there isn't a single huge layer when your image gets published.
-This does not make your image faster to download, just provides better resumability.
-
-#### `just rechunk`
-Rechunks the existing Image with [chunkah](https://github.com/coreos/chunkah).
-
-```bash
-just rechunk $target_image $tag
-```
-
-#### `just ostree-rechunk` (legacy)
-Rechunks the existing Image with [rpm-ostree](https://coreos.github.io/rpm-ostree/build-chunked-oci/)
-
-```bash
-just ostree-rechunk $target_image $tag
-```
-
-### Switching to the locally built image for testing
-
-The image has to be in the containers-storage owned by root, to be able to rebase to it, see the `_rootful_load_image` recipe.
-
-`sudo just build` and `sudo just rechunk` builds directly as root and allows you to skip the transfer to the root containers-storage.
-
-You can rebase to all the images that are in your containers-storage:
-
-```
-sudo podman image list --filter=label=containers.bootc=1
-```
-
-See [man bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html) for more info.
-
-```
-sudo bootc switch --transport containers-storage localhost/myimage:latest
-```
-
-and reboot your system!
-
-## Building and Running Virtual Machines and ISOs
-
-The below commands all build QCOW2 images. To produce or use a different type of image, substitute in the command with that type in the place of `qcow2`. The available types are `qcow2`, `iso`, and `raw`.
-
-### `just build-qcow2`
-
-Builds a QCOW2 virtual machine image.
-
-```bash
-just build-qcow2 $target_image $tag
-```
-
-### `just rebuild-qcow2`
-
-Rebuilds a QCOW2 virtual machine image.
-
-```bash
-just rebuild-vm $target_image $tag
-```
-
-### `just run-vm-qcow2`
-
-Runs a virtual machine from a QCOW2 image.
-
-```bash
-just run-vm-qcow2 $target_image $tag
-```
-
-### `just spawn-vm`
-
-Runs a virtual machine using systemd-vmspawn.
-
-```bash
-just spawn-vm rebuild="0" type="qcow2" ram="6G"
-```
-
-## File Management
-
-### `just check`
-
-Checks the syntax of all `.just` files and the `Justfile`.
-
-### `just fix`
-
-Fixes the syntax of all `.just` files and the `Justfile`.
-
-### `just clean`
-
-Cleans the repository by removing build artifacts.
-
-### `just lint`
-
-Runs shell check on all Bash scripts.
-
-### `just format`
-
-Runs shfmt on all Bash scripts.
-
-## Additional resources
-
-For additional driver support, ublue maintains a set of scripts and container images available at [ublue-akmod](https://github.com/ublue-os/akmods). These images include the necessary scripts to install multiple kernel drivers within the container (Nvidia, OpenRazer, Framework...). The documentation provides guidance on how to properly integrate these drivers into your container image.
-
-## Community Examples
-
-These are images derived from this template (or similar enough to this template). Reference them when building your image!
-
-- [m2Giles' OS](https://github.com/m2giles/m2os)
-- [bOS](https://github.com/bsherman/bos)
-- [Homer](https://github.com/bketelsen/homer/)
-- [Amy OS](https://github.com/astrovm/amyos)
-- [VeneOS](https://github.com/Venefilyn/veneos)
+---
+
+## Autonomous CI
+
+- **Pre-flight `lint` job:** Runs `just check`, `shellcheck`, and `actionlint` before any container build.
+- **Build, Lint & Smoke Test (`build.yml`):** Builds the image, runs `bootc container lint`, executes a post-build container smoke test verifying core binaries, RPMs, immutable `/opt`, systemd unit enablement, and system configs, skips `chunkah` rechunking on PRs, and verifies the published Cosign signature against `cosign.pub`.
+- **Self-Closing Failure Alerts:** Scheduled weekly build failures automatically open/update a single `ci-failure` GitHub Issue and close it on the next passing `main` build.
+- **Dependency Automation (`renovate.json5`):** Mend Renovate groups GitHub Actions and `cosign-release` updates into one weekly auto-merging PR (`ci(deps):`), keeps `Containerfile` floating tags unpinned, and opens a manual-review PR only on major `FEDORA_VERSION` upgrades.
+- **GHCR Retention (`clean.yml`):** Weekly pruning removes untagged/orphaned artifacts and images older than 60 days while keeping at least the last 8 tagged builds for `bootc` rollbacks.
+- **Bare-Metal ISO (`build-disk.yml`):** Trigger manually via `workflow_dispatch` to generate `qcow2` and KDE `anaconda-iso` artifacts wired to `ghcr.io/mheci/os:latest` (`disk_config/iso.toml`).
