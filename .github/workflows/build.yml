@@ -113,15 +113,27 @@ jobs:
             for bin in \
               llama-server llama-cli \
               scx_lavd scxctl \
-              earlyoom lact bees compsize \
+              earlyoom lact beesd compsize \
               scskiller nvidia-smi \
               steam gamescope mangohud obs \
               mise starship rex rex-rune \
-              flatseal fcitx5 kitty \
-              firefox zen-browser brave-origin \
-              unityhub android-studio blender dotnet javac; do
+              fcitx5 kitty firefox \
+              android-studio blender dotnet javac; do
               command -v "${bin}" >/dev/null || { echo "MISSING BINARY: ${bin}" >&2; exit 1; }
             done
+
+            echo "==> Checking key RPMs..."
+            for pkg in \
+              kmod-nvidia kmod-openrazer openrazer-daemon polychromatic \
+              scx-scheds scx-tools lact VK_hdr_layer earlyoom bees \
+              obs-studio-plugin-vkcapture kde-connect flatseal \
+              zen-browser brave-origin unityhub \
+              faugus-launcher heroic-games-launcher; do
+              rpm -q "${pkg}" >/dev/null || { echo "MISSING RPM: ${pkg}" >&2; exit 1; }
+            done
+
+            echo "==> Checking immutable /opt..."
+            test -d /opt && test ! -L /opt && test -d /opt/scskiller && test -d /opt/unityhub
 
             echo "==> Checking enabled systemd units..."
             for unit in \
