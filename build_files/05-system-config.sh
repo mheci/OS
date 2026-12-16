@@ -19,10 +19,18 @@ fi
 systemctl enable podman.socket
 systemctl enable scx_loader.service
 systemctl enable lactd.service
+systemctl enable cardwired.service
 systemctl enable libvirtd.service
 systemctl enable earlyoom.service
 systemctl enable mheci-bees-autodetect.service
 systemctl enable mheci-flathub-tools.service
+
+# Enable ydotool daemon (user unit on Fedora, fallback to system unit if packaged there)
+if [[ -f /usr/lib/systemd/user/ydotool.service ]]; then
+    systemctl --global enable ydotool.service || true
+elif systemctl list-unit-files ydotool.service >/dev/null 2>&1; then
+    systemctl enable ydotool.service || true
+fi
 
 # Disable systemd-oomd so it does not conflict with earlyoom
 systemctl disable systemd-oomd.service systemd-oomd.socket || true

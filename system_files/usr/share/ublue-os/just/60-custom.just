@@ -107,13 +107,13 @@ setup-cuda-distrobox:
         --yes
     echo "Created 'cuda-dev'. Enter with: distrobox enter cuda-dev"
 
-# Add current user to libvirt, kvm, and plugdev groups (KVM/Android Emulator & OpenRazer)
+# Add current user to libvirt, kvm, plugdev, and input groups (KVM, OpenRazer, ydotool/dotool)
 setup-virt-groups:
     #!/usr/bin/env bash
     set -euo pipefail
-    sudo usermod -aG libvirt,kvm,plugdev "${USER}"
+    sudo usermod -aG libvirt,kvm,plugdev,input "${USER}"
     systemctl --user enable --now openrazer-daemon.service || true
-    echo "Added ${USER} to libvirt, kvm, and plugdev groups. Log out and back in to apply."
+    echo "Added ${USER} to libvirt, kvm, plugdev, and input groups. Log out and back in to apply."
 
 # Install Warehouse and Gear Lever from Flathub (also auto-installed on first online boot)
 setup-flatpak-tools:

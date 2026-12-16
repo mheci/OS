@@ -46,6 +46,9 @@ dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud -
     scx-tools \
     lact \
     polychromatic \
+    ScopeBuddy \
+    bun \
+    deno \
     steam \
     faugus-launcher \
     heroic-games-launcher \
@@ -68,6 +71,17 @@ dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud -
     hack-nerd-fonts \
     meslo-nerd-fonts \
     nerdfontssymbolsonly-nerd-fonts
+
+# 5b. Swap switcheroo-control for OpenGamingCollective cardwire (eBPF LSM GPU manager) and remove supergfxctl
+if rpm --query supergfxctl >/dev/null 2>&1; then
+    dnf5 -y remove supergfxctl
+fi
+if rpm --query switcheroo-control >/dev/null 2>&1; then
+    dnf5 -y swap --repo terra switcheroo-control cardwire
+else
+    dnf5 -y install --repo terra cardwire
+fi
+dnf5 -y install --repo terra cardwire-gui
 
 # 6. Install Brave Origin, UnityHub, Rex Rune, and OpenRazer userspace daemon from their official repos
 dnf5 -y install \
@@ -136,11 +150,42 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     xz-devel \
     git \
     gh \
+    nodejs \
+    npm \
+    uv \
+    fastfetch \
+    curl \
+    aria2 \
+    mpv \
+    wl-clipboard \
+    ydotool \
+    dotool \
+    jq \
+    yq \
+    bat \
+    eza \
+    fzf \
+    zoxide \
+    btop \
+    tree \
+    bc \
+    socat \
+    rsync \
+    7zip \
+    lsof \
+    strace \
+    bind-utils \
+    nmap-ncat \
+    sqlite \
+    poppler-utils \
+    ImageMagick \
+    ShellCheck \
+    shfmt \
+    hyperfine \
     podman-docker \
     distrobox \
     ripgrep \
     fd-find \
-    jq \
     tmux \
     unzip \
     qemu-kvm \
