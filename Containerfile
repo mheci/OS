@@ -1,4 +1,6 @@
 ARG FEDORA_VERSION=45
+ARG BASE_IMAGE=ghcr.io/ublue-os/kinoite-main
+ARG VARIANT=kinoite
 
 # Build context (scripts & overlay configs) — never baked directly into final layers
 FROM scratch AS ctx
@@ -13,8 +15,10 @@ FROM ghcr.io/ublue-os/akmods-nvidia-open:ogc-${FEDORA_VERSION} AS akmods-nvidia
 # Official llama.cpp CUDA binaries + minimal CUDA runtime libraries
 FROM ghcr.io/ggml-org/llama.cpp:full-cuda AS llama-cpp
 
-# Base Image: Universal Blue Fedora Kinoite (KDE Plasma)
-FROM ghcr.io/ublue-os/kinoite-main:${FEDORA_VERSION}
+# Base Image: Universal Blue Fedora Kinoite (primary) or base-main (Sway secondary)
+FROM ${BASE_IMAGE}:${FEDORA_VERSION}
+
+ARG VARIANT=kinoite
 
 # Make /opt immutable so native RPMs installing to /opt (Heroic, UnityHub, Brave Origin) persist under bootc
 RUN rm /opt && mkdir /opt
@@ -31,7 +35,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
-    /ctx/build.sh
+    VARIANT="${VARIANT}" /ctx/build.sh
 
 # Verify final bootc container image
 RUN bootc container lint

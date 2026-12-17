@@ -12,8 +12,8 @@ for pkg in nvidia-gpu-firmware rocm-opencl rocm-clinfo rocm-smi; do
     fi
 done
 
-# Run uBlue's official NVIDIA akmods installer (installs kmod-nvidia, driver, CUDA runtime, CDI toolkit, libva-nvidia-driver, multilib)
-IMAGE_NAME="kinoite" \
+# Run uBlue's official NVIDIA akmods installer (IMAGE_NAME=base skips supergfxctl, which we replace with cardwire)
+IMAGE_NAME="base" \
     AKMODNV_PATH="/tmp/rpms/nvidia" \
     MULTILIB=1 \
     /tmp/rpms/nvidia/ublue-os/nvidia-install.sh

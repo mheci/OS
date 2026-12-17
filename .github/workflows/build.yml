@@ -7,7 +7,7 @@ on:
     paths-ignore:
       - '**/README.md'
   schedule:
-    - cron: '05 10 * * 0'  # 10:05am UTC every Sunday (weekly)
+    - cron: '05 10 * * *'  # 10:05am UTC daily
   push:
     branches:
       - main
@@ -60,15 +60,24 @@ jobs:
           /tmp/actionlint
 
   build_push:
-    name: Build and push image
+    name: Build and push (${{ matrix.image_name }})
     needs: [lint]
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image_name: os
+            base_image: ghcr.io/ublue-os/kinoite-main
+            variant: kinoite
+          - image_name: os-sway
+            base_image: ghcr.io/ublue-os/base-main
+            variant: sway
 
     permissions:
       contents: read
       packages: write
       id-token: write
-      issues: write
 
     steps:
       # These stage versions are pinned by https://github.com/renovatebot/renovate
@@ -83,12 +92,6 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
-      - name: Image Name
-        id: image-name
-        run: |
-          IMAGE_NAME=$(just image_name)
-          echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
-
       - name: Default Tag
         id: gen-default-tag
         run: |
@@ -96,21 +99,29 @@ jobs:
           echo "DEFAULT_TAG=${DEFAULT_TAG}" >> "$GITHUB_ENV"
 
       - name: Prepare environment
+        env:
+          MATRIX_IMAGE_NAME: ${{ matrix.image_name }}
+          MATRIX_BASE_IMAGE: ${{ matrix.base_image }}
+          MATRIX_VARIANT: ${{ matrix.variant }}
         run: |
           # Lowercase the image uri https://github.com/macbre/push-to-ghcr/issues/12
           echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "$GITHUB_ENV"
-          echo "IMAGE_NAME=${IMAGE_NAME,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_NAME=${MATRIX_IMAGE_NAME,,}" >> "$GITHUB_ENV"
+          echo "BASE_IMAGE=${MATRIX_BASE_IMAGE}" >> "$GITHUB_ENV"
+          echo "VARIANT=${MATRIX_VARIANT}" >> "$GITHUB_ENV"
 
       - name: Build Image
         id: build-image
         run: |
           just build \
             "${IMAGE_NAME}" \
-            "${DEFAULT_TAG}"
+            "${DEFAULT_TAG}" \
+            "${BASE_IMAGE}" \
+            "${VARIANT}"
 
       - name: Smoke Test Built Image
         run: |
-          podman run --rm --entrypoint /usr/bin/bash "localhost/${IMAGE_NAME}:${DEFAULT_TAG}" -ceu '
+          podman run --rm -e VARIANT="${VARIANT}" --entrypoint /usr/bin/bash "localhost/${IMAGE_NAME}:${DEFAULT_TAG}" -ceu '
             echo "==> Checking core binaries..."
             for bin in \
               llama-server llama-cli \
@@ -129,16 +140,30 @@ jobs:
               command -v "${bin}" >/dev/null || { echo "MISSING BINARY: ${bin}" >&2; exit 1; }
             done
 
+            if [[ "${VARIANT}" == "sway" ]]; then
+              for bin in sway swaybg swayidle swaylock waybar mako fuzzel grim slurp kanshi greetd tuigreet thunar; do
+                command -v "${bin}" >/dev/null || { echo "MISSING SWAY BINARY: ${bin}" >&2; exit 1; }
+              done
+            fi
+
             echo "==> Checking key RPMs..."
             for pkg in \
               kmod-nvidia kmod-openrazer openrazer-daemon polychromatic \
               scx-scheds scx-tools lact terra-gamescope terra-gamescope-libs \
               terra-mangohud earlyoom bees greenboot greenboot-default-health-checks \
-              obs-studio-plugin-vkcapture kde-connect flatseal \
+              obs-studio-plugin-vkcapture flatseal \
               zen-browser brave-origin unityhub \
               faugus-launcher heroic-games-launcher; do
               rpm -q "${pkg}" >/dev/null || { echo "MISSING RPM: ${pkg}" >&2; exit 1; }
             done
+
+            if [[ "${VARIANT}" == "kinoite" ]]; then
+              rpm -q kde-connect >/dev/null || { echo "MISSING RPM: kde-connect" >&2; exit 1; }
+            elif [[ "${VARIANT}" == "sway" ]]; then
+              for pkg in sway waybar mako fuzzel greetd tuigreet mate-polkit xdg-desktop-portal-wlr xorg-x11-server-Xwayland; do
+                rpm -q "${pkg}" >/dev/null || { echo "MISSING SWAY RPM: ${pkg}" >&2; exit 1; }
+              done
+            fi
 
             test -x /usr/libexec/greenboot/greenboot || { echo "MISSING greenboot-rs binary" >&2; exit 1; }
 
@@ -157,12 +182,22 @@ jobs:
               libvirtd.service \
               mheci-bees-autodetect.service \
               mheci-flathub-tools.service \
+              rpm-ostreed-automatic.timer \
               podman.socket; do
               systemctl is-enabled "${unit}" >/dev/null || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
             done
 
+            if [[ "${VARIANT}" == "sway" ]]; then
+              systemctl is-enabled greetd.service >/dev/null || { echo "UNIT NOT ENABLED: greetd.service" >&2; exit 1; }
+            fi
+
             if systemctl is-enabled systemd-oomd.service 2>/dev/null | grep -qx enabled; then
               echo "ERROR: systemd-oomd.service should be disabled" >&2
+              exit 1
+            fi
+
+            if systemctl is-enabled bootc-fetch-apply-updates.timer 2>/dev/null | grep -qx enabled; then
+              echo "ERROR: bootc-fetch-apply-updates.timer should be disabled (weekly rpm-ostreed-automatic.timer handles updates)" >&2
               exit 1
             fi
 
@@ -174,9 +209,16 @@ jobs:
               /etc/systemd/zram-generator.conf \
               /etc/environment.d/90-mheci-gpu-dev.conf \
               /etc/scx_loader/config.toml \
+              /usr/lib/systemd/system/rpm-ostreed-automatic.timer.d/zz-mheci-weekly.conf \
               /usr/share/ublue-os/just/60-custom.just; do
               test -f "${cfg}" || { echo "MISSING CONFIG: ${cfg}" >&2; exit 1; }
             done
+
+            if [[ "${VARIANT}" == "sway" ]]; then
+              for cfg in /etc/greetd/config.toml /etc/sway/config.d/90-mheci.conf; do
+                test -f "${cfg}" || { echo "MISSING SWAY CONFIG: ${cfg}" >&2; exit 1; }
+              done
+            fi
 
             echo "==> Smoke test passed!"
           '
@@ -261,8 +303,18 @@ jobs:
         run: |
           cosign verify --new-bundle-format=false --key cosign.pub "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"
 
+  ci_status:
+    name: Update scheduled CI failure issue
+    needs: [build_push]
+    if: always() && (github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+    runs-on: ubuntu-latest
+
+    permissions:
+      issues: write
+
+    steps:
       - name: Open or update CI failure issue (scheduled builds)
-        if: failure() && github.event_name == 'schedule'
+        if: needs.build_push.result != 'success' && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -270,25 +322,24 @@ jobs:
           set -euo pipefail
           gh label create ci-failure --color B60205 --description "Automated scheduled CI build failure" --force
           EXISTING="$(gh issue list --label ci-failure --state open --json number --jq '.[0].number // empty')"
-          BODY="Scheduled weekly build failed on \`${GITHUB_SHA}\`.\n\n- Workflow run: ${RUN_URL}\n- This issue will auto-close once the next \`main\` build succeeds."
+          BODY="Scheduled daily build failed on \`${GITHUB_SHA}\`.\n\n- Workflow run: ${RUN_URL}\n- This issue will auto-close once the next \`main\` build succeeds."
           if [[ -n "${EXISTING}" ]]; then
             gh issue comment "${EXISTING}" --body "$(printf '%b' "${BODY}")"
           else
             gh issue create \
-              --title "Scheduled weekly OS build failed" \
+              --title "Scheduled daily OS build failed" \
               --label ci-failure \
               --body "$(printf '%b' "${BODY}")"
           fi
 
       - name: Auto-close CI failure issue on recovery
-        if: success() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: needs.build_push.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DIGEST: ${{ steps.push-image.outputs.digest }}
         run: |
           set -euo pipefail
           EXISTING="$(gh issue list --label ci-failure --state open --json number --jq '.[0].number // empty')"
           if [[ -n "${EXISTING}" ]]; then
-            gh issue close "${EXISTING}" --comment "Resolved by passing build ${RUN_URL} (\`${DIGEST}\`)."
+            gh issue close "${EXISTING}" --comment "Resolved by passing build ${RUN_URL}."
           fi

@@ -30,7 +30,7 @@
   ],
   "packageRules": [
     {
-      "description": "Keep floating Containerfile base/akmods/llama-cpp tags unpinned (weekly cron pulls fresh builds)",
+      "description": "Keep floating Containerfile base/akmods/llama-cpp tags unpinned (daily cron pulls fresh builds)",
       "matchFileNames": [
         "Containerfile"
       ],

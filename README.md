@@ -5,8 +5,10 @@
 
 Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **Universal Blue Fedora Kinoite 45 (KDE Plasma)** with the **Open Gaming Collective (OGC)** kernel, **NVIDIA Open** drivers, hybrid **CUDA / `llama.cpp`**, native gaming/dev/Android/AI agent toolchains, and fully autonomous CI.
 
-- **OCI Image:** `ghcr.io/mheci/os:latest`
-- **Build Cadence:** Weekly (Sundays 10:05 UTC) + push to `main`, rechunked via `chunkah`, signed and verified with Cosign (`cosign.pub`)
+- **OCI Images:**
+  - Primary (KDE Plasma): `ghcr.io/mheci/os:latest` (`ghcr.io/ublue-os/kinoite-main:45`)
+  - Secondary (SwayWM): `ghcr.io/mheci/os-sway:latest` (`ghcr.io/ublue-os/base-main:45` + SwayWM, `greetd`/`tuigreet`, `waybar`, `mako`, `fuzzel`, `xdg-desktop-portal-wlr`)
+- **Build & Update Cadence:** Daily CI rebuilds (10:05 UTC) + push to `main`, rechunked via `chunkah`, signed and verified with Cosign (`cosign.pub`); desktop automatic OS update checks are capped to **weekly** (Sundays 04:00 local time via `rpm-ostreed-automatic.timer.d/zz-mheci-weekly.conf`)
 
 ---
 
@@ -66,7 +68,12 @@ Managed in `system_files/usr/share/ublue-os/just/60-custom.just` so fast-moving 
 
 ### Switch from an Existing Fedora Atomic / uBlue System
 ```bash
+# Primary KDE Plasma image:
 sudo bootc switch ghcr.io/mheci/os:latest
+
+# Or secondary SwayWM image:
+sudo bootc switch ghcr.io/mheci/os-sway:latest
+
 systemctl reboot
 ```
 
@@ -93,7 +100,7 @@ cosign verify --new-bundle-format=false --key cosign.pub ghcr.io/mheci/os:latest
 
 - **Pre-flight `lint` job:** Runs `just check`, `shellcheck`, and `actionlint` before any container build.
 - **Build, Lint & Smoke Test (`build.yml`):** Builds the image, runs `bootc container lint`, executes a post-build container smoke test verifying core binaries, RPMs, immutable `/opt`, systemd unit enablement, and system configs, skips `chunkah` rechunking on PRs, and verifies the published Cosign signature against `cosign.pub`.
-- **Self-Closing Failure Alerts:** Scheduled weekly build failures automatically open/update a single `ci-failure` GitHub Issue and close it on the next passing `main` build.
+- **Self-Closing Failure Alerts:** Scheduled daily build failures automatically open/update a single `ci-failure` GitHub Issue and close it on the next passing `main` build.
 - **Dependency Automation (`renovate.json5`):** Mend Renovate groups GitHub Actions and `cosign-release` updates into one weekly auto-merging PR (`ci(deps):`), keeps `Containerfile` floating tags unpinned, and opens a manual-review PR only on major `FEDORA_VERSION` upgrades.
-- **GHCR Retention (`clean.yml`):** Weekly pruning removes untagged/orphaned artifacts and images older than 60 days while keeping at least the last 8 tagged builds for `bootc` rollbacks.
+- **GHCR Retention (`clean.yml`):** Weekly pruning removes untagged/orphaned artifacts and images older than 30 days across `os` and `os-sway` while keeping at least the last 14 tagged builds per image for `bootc` rollbacks.
 - **Bare-Metal ISO (`build-disk.yml`):** Trigger manually via `workflow_dispatch` to generate `qcow2` and KDE `anaconda-iso` artifacts wired to `ghcr.io/mheci/os:latest` (`disk_config/iso.toml`).

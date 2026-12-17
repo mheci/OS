@@ -5,8 +5,15 @@ set -euox pipefail
 echo "::group::05 — Configure system files & services"
 trap 'echo "::endgroup::"' EXIT
 
+VARIANT="${VARIANT:-kinoite}"
+
 # Copy system_files overlay onto root filesystem
 cp -avf /ctx/system_files/. /
+
+# Copy Sway-specific system configs only on the Sway variant
+if [[ "${VARIANT}" == "sway" ]]; then
+    cp -avf /ctx/sway_files/. /
+fi
 
 # Wire custom ujust recipes into global uBlue justfile
 if [[ -f /usr/share/ublue-os/justfile ]]; then
@@ -27,6 +34,17 @@ systemctl enable greenboot-set-rollback-trigger.service
 systemctl enable mheci-bees-autodetect.service
 systemctl enable mheci-flathub-tools.service
 
+# Weekly OS update check only (overrides ublue-os-update-services daily timer via zz-mheci-weekly.conf)
+systemctl enable rpm-ostreed-automatic.timer
+if systemctl list-unit-files bootc-fetch-apply-updates.timer >/dev/null 2>&1; then
+    systemctl disable bootc-fetch-apply-updates.timer || true
+fi
+
+if [[ "${VARIANT}" == "sway" ]]; then
+    systemctl enable greetd.service
+    systemctl set-default graphical.target
+fi
+
 # Enable ydotool daemon (user unit on Fedora, fallback to system unit if packaged there)
 if [[ -f /usr/lib/systemd/user/ydotool.service ]]; then
     systemctl --global enable ydotool.service || true
@@ -41,8 +59,8 @@ if systemctl list-unit-files nvidia-powerd.service >/dev/null 2>&1; then
     systemctl enable nvidia-powerd.service || true
 fi
 
-# Allow KDE Connect through firewalld by default
-if command -v firewall-offline-cmd >/dev/null 2>&1; then
+# Allow KDE Connect through firewalld by default on Kinoite
+if [[ "${VARIANT}" == "kinoite" ]] && command -v firewall-offline-cmd >/dev/null 2>&1; then
     firewall-offline-cmd --add-service=kdeconnect || true
 fi
 

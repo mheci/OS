@@ -6,9 +6,12 @@ echo "::group::03 — Install native packages"
 trap 'echo "::endgroup::"' EXIT
 
 FEDORA_VER="$(rpm -E %fedora)"
+VARIANT="${VARIANT:-kinoite}"
 
-# Lock qt6-* during build so third-party repos cannot partially upgrade Plasma/SDDM/KWin
-dnf5 versionlock add "qt6-*"
+# Lock qt6-* during Kinoite builds so third-party repos cannot partially upgrade Plasma/SDDM/KWin
+if [[ "${VARIANT}" == "kinoite" ]]; then
+    dnf5 versionlock add "qt6-*"
+fi
 
 # 1. Enable Terra (f45) + Terra Extras
 dnf5 -y install --nogpgcheck \
@@ -95,12 +98,60 @@ dnf5 -y install \
 curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
 
 # 8. Install Fedora + Negativo17 fedora-multimedia packages:
-#    Desktop, browsers, terminals, Superwhisper KDE deps (fcitx5 + minisign), codecs & thumbnailers,
-#    gaming udev, .NET SDK, Android dev, native Rust/Iced/Flutter dev libs, containers.dev, and KVM/libvirt.
+#    Common browsers, terminals, codecs, gaming udev, .NET SDK, Android dev, native Rust/Iced/Flutter dev libs,
+#    containers.dev, and KVM/libvirt.
+VARIANT_PKGS=()
+if [[ "${VARIANT}" == "kinoite" ]]; then
+    VARIANT_PKGS=(
+        kde-connect
+        fcitx5-qt
+        ffmpegthumbs
+        kdegraphics-thumbnailers
+        kf6-kimageformats
+        qt6-qtimageformats
+    )
+elif [[ "${VARIANT}" == "sway" ]]; then
+    VARIANT_PKGS=(
+        sway
+        swaybg
+        swayidle
+        swaylock
+        xorg-x11-server-Xwayland
+        waybar
+        mako
+        fuzzel
+        grim
+        slurp
+        kanshi
+        brightnessctl
+        playerctl
+        pavucontrol
+        network-manager-applet
+        blueman
+        polkit
+        mate-polkit
+        greetd
+        tuigreet
+        xdg-desktop-portal
+        xdg-desktop-portal-wlr
+        xdg-desktop-portal-gtk
+        pipewire
+        pipewire-pulseaudio
+        wireplumber
+        pipewire-alsa
+        thunar
+        gvfs
+        fcitx5-gtk
+    )
+else
+    echo "ERROR: Unsupported VARIANT='${VARIANT}' (expected 'kinoite' or 'sway')" >&2
+    exit 1
+fi
+
 dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
+    "${VARIANT_PKGS[@]}" \
     firefox \
     kitty \
-    kde-connect \
     flatseal \
     bees \
     compsize \
@@ -115,14 +166,9 @@ dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=g
     obs-studio-plugin-vkcapture-hook-libs.x86_64 \
     obs-studio-plugin-vkcapture-hook-libs.i686 \
     fcitx5 \
-    fcitx5-qt \
     minisign \
     zstd \
     ffmpeg \
-    ffmpegthumbs \
-    kdegraphics-thumbnailers \
-    kf6-kimageformats \
-    qt6-qtimageformats \
     webp-pixbuf-loader \
     gstreamer1-plugins-good \
     gstreamer1-plugins-bad \
