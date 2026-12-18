@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# mheci/OS user environment: Android SDK, user-space tools, mise, and Starship
+# User environment: Android SDK, user-space tools, mise, and Starship
 
 export ANDROID_HOME="${HOME}/Android/Sdk"
 export ANDROID_SDK_ROOT="${ANDROID_HOME}"

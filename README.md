@@ -8,7 +8,7 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **OCI Images:**
   - Primary (KDE Plasma): `ghcr.io/mheci/os:latest` (`ghcr.io/ublue-os/kinoite-main:45`)
   - Secondary (SwayWM): `ghcr.io/mheci/os-sway:latest` (`ghcr.io/ublue-os/base-main:45` + SwayWM, `greetd`/`tuigreet`, `waybar`, `mako`, `fuzzel`, `xdg-desktop-portal-wlr`)
-- **Build & Update Cadence:** Daily CI rebuilds (10:05 UTC) + push to `main`, rechunked via `chunkah`, signed and verified with Cosign (`cosign.pub`); desktop automatic OS update checks are capped to **weekly** (Sundays 04:00 local time via `rpm-ostreed-automatic.timer.d/zz-mheci-weekly.conf`)
+- **Build & Update Cadence:** Daily CI rebuilds (10:05 UTC) + push to `main`, rechunked via `chunkah`, signed and verified with Cosign (`cosign.pub`); desktop automatic OS update checks are capped to **weekly** (Sundays 04:00 local time via `rpm-ostreed-automatic.timer.d/zz-weekly-updates.conf`)
 
 ---
 
@@ -24,13 +24,13 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
   - **HDR & VRR:** Native KDE Plasma 6 Wayland HDR/VRR + `ENABLE_HDR_WSI=1` + [ScopeBuddy](https://github.com/OpenGamingCollective/ScopeBuddy) (`scopebuddy` / `scb`, `SCB_AUTO_RES=1`, `SCB_AUTO_HDR=1`, `SCB_AUTO_VRR=1`)
   - **Shader Caching & HW Decode:** System-wide VA-API (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `MOZ_DISABLE_RDD_SANDBOX=1`), 100 GiB NVIDIA (`__GL_SHADER_DISK_CACHE_SIZE=107374182400`) and Mesa (`100G`) persistent shader caches
 - **CPU Scheduler:** `scx-scheds` + `scx-tools` (Terra) with `scx_loader.service` defaulting to **`scx_lavd`**
-- **Kernel Arguments (`10-mheci-nvidia.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`, `nvme_core.default_ps_max_latency_us=0` (NVMe APST disabled)
+- **Kernel Arguments (`10-nvidia-kargs.toml`):** `nvidia-drm.modeset=1`, `nvidia-drm.fbdev=1`, `processor.max_cstate=1`, `nvme_core.default_ps_max_latency_us=0` (NVMe APST disabled)
 
 ### System Reliability & Storage Automation
-- **Automatic Boot Health & Rollback (`greenboot-rs`):** Fedora `greenboot` + `greenboot-default-health-checks` with `greenboot-healthcheck.service` & `greenboot-set-rollback-trigger.service` enabled, offline-safe desktop config (`01_repository_dns_check.sh` disabled), a required NVIDIA kernel-module check (`10_nvidia_kmod_check.sh`) that rolls back failed GPU/kernel updates automatically, and a non-fatal service-status check (`10_mheci_services_check.sh`)
+- **Automatic Boot Health & Rollback (`greenboot-rs`):** Fedora `greenboot` + `greenboot-default-health-checks` with `greenboot-healthcheck.service` & `greenboot-set-rollback-trigger.service` enabled, offline-safe desktop config (`01_repository_dns_check.sh` disabled), a required NVIDIA kernel-module check (`10_nvidia_kmod_check.sh`) that rolls back failed GPU/kernel updates automatically, and a non-fatal service-status check (`10_services_check.sh`)
 - **OOM Handling:** **`earlyoom`** (replacing `systemd-oomd`) + **16 GB `zstd` zram** (`zram-generator.conf`), tuned for 32 GB RAM with `AND` thresholds (`1.6 GB` SIGTERM / `800 MB` SIGKILL), protecting Plasma/Wayland/PipeWire/terminals/daemons while sacrificing runaway compilers, browser tabs, Gradle, or `llama-server` first
-- **Btrfs Deduplication (`bees`):** Automated `mheci-bees-autodetect.service` + daily `beesd@.timer` (30m timeout, idle I/O, bounded RAM guard) to deduplicate Wine/Proton prefixes on Btrfs `/` and `/var/home`, plus `compsize`
-- **Sysctls (`99-mheci-tuning.conf`):** `vm.max_map_count=2147483642`, high `inotify` watches (`524288`), zram-optimal `vm.swappiness=100` / `vm.page-cluster=0`
+- **Btrfs Deduplication (`bees`):** Automated `bees-autodetect.service` + daily `beesd@.timer` (30m timeout, idle I/O, bounded RAM guard) to deduplicate Wine/Proton prefixes on Btrfs `/` and `/var/home`, plus `compsize`
+- **Sysctls (`99-desktop-tuning.conf`):** `vm.max_map_count=2147483642`, high `inotify` watches (`524288`), zram-optimal `vm.swappiness=100` / `vm.page-cluster=0`
 
 ### Hybrid CUDA & Local AI
 - **Host Native `llama.cpp` CUDA:** Multi-stage extraction from `ghcr.io/ggml-org/llama.cpp:full-cuda` into `/usr/bin/llama-*` + `/usr/lib64/llama-cpp/` (bundling `libcudart`, `libcublas`, `libcublasLt`, `libnccl`), verified with `ldd` in CI
@@ -54,7 +54,7 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **Terminals & Prompt:** `kitty`, **Rex** + [Rex Rune](https://github.com/shuv1337/rex-rune) (local-only Unix socket; network services disabled), `starship`
 - **Nerd Fonts (Terra):** JetBrainsMono, FiraCode, CascadiaCode, GeistMono, Hack, Meslo, and NerdFontsSymbolsOnly
 - **Desktop & Media:** `kde-connect` (firewalld service enabled), full Negativo17 codecs (`ffmpeg`, GStreamer `good`/`bad`/`ugly`/`libav`/`vaapi`) & KDE thumbnailers (`ffmpegthumbs`, `kdegraphics-thumbnailers`, `kf6-kimageformats`, `qt6-qtimageformats`), `fcitx5` + `fcitx5-qt` + `minisign` (Superwhisper KDE Plasma prerequisites)
-- **Flatpak & AppImage Utilities:** Native `flatseal` + `fuse`/`fuse-libs`, plus automated first-boot Flathub installation of [Warehouse](https://github.com/flattool/warehouse) and [Gear Lever](https://github.com/mijorus/gearlever) via `mheci-flathub-tools.service`
+- **Flatpak & AppImage Utilities:** Native `flatseal` + `fuse`/`fuse-libs`, plus automated first-boot Flathub installation of [Warehouse](https://github.com/flattool/warehouse) and [Gear Lever](https://github.com/mijorus/gearlever) via `flathub-tools.service`
 
 ### Runtime-Updatable User Layer (`ujust` + `mise`)
 Managed in `system_files/usr/share/ublue-os/just/60-custom.just` so fast-moving tools update without OS rebuilds or reboots:

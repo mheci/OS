@@ -31,10 +31,10 @@ systemctl enable libvirtd.service
 systemctl enable earlyoom.service
 systemctl enable greenboot-healthcheck.service
 systemctl enable greenboot-set-rollback-trigger.service
-systemctl enable mheci-bees-autodetect.service
-systemctl enable mheci-flathub-tools.service
+systemctl enable bees-autodetect.service
+systemctl enable flathub-tools.service
 
-# Weekly OS update check only (overrides ublue-os-update-services daily timer via zz-mheci-weekly.conf)
+# Weekly OS update check only (overrides ublue-os-update-services daily timer via zz-weekly-updates.conf)
 systemctl enable rpm-ostreed-automatic.timer
 if systemctl list-unit-files bootc-fetch-apply-updates.timer >/dev/null 2>&1; then
     systemctl disable bootc-fetch-apply-updates.timer || true

@@ -48,7 +48,7 @@ jobs:
           shellcheck \
             build_files/*.sh \
             system_files/etc/profile.d/*.sh \
-            system_files/usr/libexec/mheci-bees-autodetect \
+            system_files/usr/libexec/bees-autodetect \
             system_files/usr/lib/greenboot/check/required.d/*.sh \
             system_files/usr/lib/greenboot/check/wanted.d/*.sh
 
@@ -105,10 +105,12 @@ jobs:
           MATRIX_VARIANT: ${{ matrix.variant }}
         run: |
           # Lowercase the image uri https://github.com/macbre/push-to-ghcr/issues/12
-          echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "$GITHUB_ENV"
-          echo "IMAGE_NAME=${MATRIX_IMAGE_NAME,,}" >> "$GITHUB_ENV"
-          echo "BASE_IMAGE=${MATRIX_BASE_IMAGE}" >> "$GITHUB_ENV"
-          echo "VARIANT=${MATRIX_VARIANT}" >> "$GITHUB_ENV"
+          {
+            echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}"
+            echo "IMAGE_NAME=${MATRIX_IMAGE_NAME,,}"
+            echo "BASE_IMAGE=${MATRIX_BASE_IMAGE}"
+            echo "VARIANT=${MATRIX_VARIANT}"
+          } >> "$GITHUB_ENV"
 
       - name: Build Image
         id: build-image
@@ -180,8 +182,8 @@ jobs:
               lactd.service \
               cardwired.service \
               libvirtd.service \
-              mheci-bees-autodetect.service \
-              mheci-flathub-tools.service \
+              bees-autodetect.service \
+              flathub-tools.service \
               rpm-ostreed-automatic.timer \
               podman.socket; do
               systemctl is-enabled "${unit}" >/dev/null || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
@@ -203,19 +205,19 @@ jobs:
 
             echo "==> Checking system config files..."
             for cfg in \
-              /usr/lib/bootc/kargs.d/10-mheci-nvidia.toml \
+              /usr/lib/bootc/kargs.d/10-nvidia-kargs.toml \
               /etc/default/earlyoom \
               /etc/greenboot/greenboot.conf \
               /etc/systemd/zram-generator.conf \
-              /etc/environment.d/90-mheci-gpu-dev.conf \
+              /etc/environment.d/90-gpu-dev.conf \
               /etc/scx_loader/config.toml \
-              /usr/lib/systemd/system/rpm-ostreed-automatic.timer.d/zz-mheci-weekly.conf \
+              /usr/lib/systemd/system/rpm-ostreed-automatic.timer.d/zz-weekly-updates.conf \
               /usr/share/ublue-os/just/60-custom.just; do
               test -f "${cfg}" || { echo "MISSING CONFIG: ${cfg}" >&2; exit 1; }
             done
 
             if [[ "${VARIANT}" == "sway" ]]; then
-              for cfg in /etc/greetd/config.toml /etc/sway/config.d/90-mheci.conf; do
+              for cfg in /etc/greetd/config.toml /etc/sway/config.d/90-sway-defaults.conf; do
                 test -f "${cfg}" || { echo "MISSING SWAY CONFIG: ${cfg}" >&2; exit 1; }
               done
             fi
@@ -305,7 +307,7 @@ jobs:
 
   ci_status:
     name: Update scheduled CI failure issue
-    needs: [build_push]
+    needs: [lint, build_push]
     if: always() && (github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
 
@@ -314,9 +316,10 @@ jobs:
 
     steps:
       - name: Open or update CI failure issue (scheduled builds)
-        if: needs.build_push.result != 'success' && github.event_name == 'schedule'
+        if: (needs.lint.result == 'failure' || needs.build_push.result == 'failure') && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -333,9 +336,10 @@ jobs:
           fi
 
       - name: Auto-close CI failure issue on recovery
-        if: needs.build_push.result == 'success'
+        if: needs.lint.result == 'success' && needs.build_push.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail

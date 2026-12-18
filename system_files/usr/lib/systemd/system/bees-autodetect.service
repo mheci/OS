@@ -5,7 +5,7 @@ ConditionPathExists=/usr/bin/beesd
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/mheci-bees-autodetect
+ExecStart=/usr/libexec/bees-autodetect
 RemainAfterExit=yes
 
 [Install]
