@@ -8,13 +8,29 @@ trap 'echo "::endgroup::"' EXIT
 FEDORA_VER="$(rpm -E %fedora)"
 VARIANT="${VARIANT:-kinoite}"
 
+# Retry transient repo metadata/download failures (e.g. Terra CDN timeouts) with relaxed timeout/minrate.
+dnf5_retry() {
+    local attempt
+    for attempt in 1 2 3; do
+        if dnf5 --setopt=timeout=60 --setopt=minrate=100 "$@"; then
+            return 0
+        fi
+        if [[ "${attempt}" -eq 3 ]]; then
+            echo "ERROR: dnf5 failed after ${attempt} attempts: dnf5 $*" >&2
+            return 1
+        fi
+        echo "WARN: dnf5 attempt ${attempt} failed; retrying in $((attempt * 15))s..." >&2
+        sleep "$((attempt * 15))"
+    done
+}
+
 # Lock qt6-* during Kinoite builds so third-party repos cannot partially upgrade Plasma/SDDM/KWin
 if [[ "${VARIANT}" == "kinoite" ]]; then
     dnf5 versionlock add "qt6-*"
 fi
 
 # 1. Enable Terra (f45) + Terra Extras
-dnf5 -y install --nogpgcheck \
+dnf5_retry -y install --nogpgcheck \
     --repofrompath "terra,https://repos.fyralabs.com/terra${FEDORA_VER}" \
     terra-release \
     terra-release-extras
@@ -44,7 +60,7 @@ dnf5 config-manager addrepo --overwrite \
 
 # 5. Install Terra packages (prefer Terra over COPR/Fedora where Terra tracks fresher upstream releases)
 # Explicitly exclude gamemode, Fedora mangohud, and Fedora gamescope (weak deps of faugus-launcher)
-dnf5 -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
+dnf5_retry -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
     scx-scheds \
     scx-tools \
     lact \
@@ -80,14 +96,14 @@ if rpm --query supergfxctl >/dev/null 2>&1; then
     dnf5 -y remove supergfxctl
 fi
 if rpm --query switcheroo-control >/dev/null 2>&1; then
-    dnf5 -y swap --repo terra switcheroo-control cardwire
+    dnf5_retry -y swap --repo terra switcheroo-control cardwire
 else
-    dnf5 -y install --repo terra cardwire
+    dnf5_retry -y install --repo terra cardwire
 fi
-dnf5 -y install --repo terra cardwire-gui
+dnf5_retry -y install --repo terra cardwire-gui
 
 # 6. Install Brave Origin, UnityHub, Rex Rune, and OpenRazer userspace daemon from their official repos
-dnf5 -y install \
+dnf5_retry -y install \
     brave-origin \
     unityhub \
     rex-rune \
@@ -148,7 +164,7 @@ else
     exit 1
 fi
 
-dnf5 -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
+dnf5_retry -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     "${VARIANT_PKGS[@]}" \
     firefox \
     kitty \
