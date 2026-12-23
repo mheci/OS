@@ -112,43 +112,26 @@ if ! command -v opencode-desktop >/dev/null 2>&1; then
 fi
 rm -f "/tmp/${OPENCODE_RPM}" /tmp/opencode-SHA256SUMS
 
-# --- BrowserOS (official Linux AppImage, SHA-256 verified, extracted into /opt/browseros) ---
+# --- BrowserOS (official Linux AppImage, SHA-256 verified via GitHub expanded_assets, extracted into /opt/browseros) ---
 echo "==> Downloading & verifying BrowserOS..."
-BROWSEROS_META="/tmp/browseros-release.json"
-fetch_url "https://api.github.com/repos/browseros-ai/BrowserOS/releases/latest" "${BROWSEROS_META}"
-BROWSEROS_URL="$(jq -r '.assets[] | select(.name | test("x64\\.AppImage$")) | .browser_download_url' "${BROWSEROS_META}" | head -n 1)"
-BROWSEROS_NAME="$(jq -r '.assets[] | select(.name | test("x64\\.AppImage$")) | .name' "${BROWSEROS_META}" | head -n 1)"
-BROWSEROS_SUMS_URL="$(jq -r '.assets[] | select(.name == "SHA256SUMS.txt") | .browser_download_url' "${BROWSEROS_META}" | head -n 1)"
-if [[ -z "${BROWSEROS_URL}" || "${BROWSEROS_URL}" == "null" ]]; then
-    echo "ERROR: Could not locate BrowserOS x64 AppImage in latest release" >&2
-    exit 1
-fi
+BROWSEROS_TAG="$(resolve_github_latest_tag browseros-ai/BrowserOS)"
+read -r BROWSEROS_URL BROWSEROS_SHA256 < <(resolve_github_asset browseros-ai/BrowserOS "${BROWSEROS_TAG}" 'x64\.AppImage$')
+BROWSEROS_NAME="$(basename "${BROWSEROS_URL}")"
 fetch_url "${BROWSEROS_URL}" "/tmp/${BROWSEROS_NAME}"
-if [[ -n "${BROWSEROS_SUMS_URL}" && "${BROWSEROS_SUMS_URL}" != "null" ]]; then
-    fetch_url "${BROWSEROS_SUMS_URL}" /tmp/browseros-SHA256SUMS.txt
-    if grep -q "${BROWSEROS_NAME}" /tmp/browseros-SHA256SUMS.txt; then
-        (
-            cd /tmp
-            grep "${BROWSEROS_NAME}" browseros-SHA256SUMS.txt | sha256sum -c -
-        )
-    fi
-    rm -f /tmp/browseros-SHA256SUMS.txt
+if [[ -n "${BROWSEROS_SHA256}" ]]; then
+    printf '%s  %s\n' "${BROWSEROS_SHA256}" "/tmp/${BROWSEROS_NAME}" | sha256sum -c -
 fi
 extract_appimage_to_opt "/tmp/${BROWSEROS_NAME}" browseros browseros
-rm -f "${BROWSEROS_META}"
 
-# --- T3 Code Desktop (official Linux AppImage, SHA-256 verified, extracted into /opt/t3code) ---
+# --- T3 Code Desktop (official Linux AppImage, SHA-256 verified via GitHub expanded_assets, extracted into /opt/t3code) ---
 echo "==> Downloading & verifying T3 Code Desktop..."
 T3_TAG="$(resolve_github_latest_tag pingdotgg/t3code)"
-T3_BASE="https://github.com/pingdotgg/t3code/releases/download/${T3_TAG}"
-fetch_url "${T3_BASE}/T3-Code-x86_64.AppImage" /tmp/T3-Code-x86_64.AppImage
-fetch_url "${T3_BASE}/SHA256SUMS" /tmp/t3-SHA256SUMS
-(
-    cd /tmp
-    grep 'T3-Code-x86_64.AppImage$' t3-SHA256SUMS | sha256sum -c -
-)
+read -r T3_URL T3_SHA256 < <(resolve_github_asset pingdotgg/t3code "${T3_TAG}" 'T3-Code-x86_64\.AppImage$')
+fetch_url "${T3_URL}" /tmp/T3-Code-x86_64.AppImage
+if [[ -n "${T3_SHA256}" ]]; then
+    printf '%s  %s\n' "${T3_SHA256}" "/tmp/T3-Code-x86_64.AppImage" | sha256sum -c -
+fi
 extract_appimage_to_opt /tmp/T3-Code-x86_64.AppImage t3code t3code
-rm -f /tmp/t3-SHA256SUMS
 
 # Refresh font cache for newly installed Nerd Fonts
 fc-cache -f || true

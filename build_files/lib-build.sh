@@ -85,16 +85,38 @@ fetch_url() {
         "${url}"
 }
 
-# Resolve the latest GitHub release tag for owner/repo via redirect.
+# Resolve latest GitHub release tag (supports slash tags like browserclaw/v0.52.0) without hitting api.github.com.
 resolve_github_latest_tag() {
     local repo="$1"
-    local tag
-    tag="$(curl -fsSLI --retry 3 --retry-delay 5 -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest" | awk -F/ '{print $NF}')"
-    if [[ -z "${tag}" || "${tag}" == "latest" ]]; then
+    local url tag
+    url="$(curl -fsSLI --retry 3 --retry-delay 5 -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")"
+    tag="${url#*"/releases/tag/"}"
+    if [[ -z "${tag}" || "${tag}" == "${url}" || "${tag}" == "latest" ]]; then
         echo "ERROR: Could not resolve latest release tag for ${repo}" >&2
         return 1
     fi
     printf '%s\n' "${tag}"
+}
+
+# Print "<download_url> <sha256>" for the first asset matching regex in GitHub's expanded_assets HTML (no API rate limit).
+resolve_github_asset() {
+    local repo="$1"
+    local tag="$2"
+    local regex="$3"
+    local html_file href digest
+    html_file="$(mktemp)"
+    fetch_url "https://github.com/${repo}/releases/expanded_assets/${tag}" "${html_file}"
+    href="$(grep -oE 'href="/[^"]*/releases/download/[^"]+"' "${html_file}" | sed -E 's/^href="([^"]+)"$/\1/' | grep -E "${regex}" | head -n 1 || true)"
+    if [[ -z "${href}" ]]; then
+        rm -f "${html_file}"
+        echo "ERROR: Could not find asset matching '${regex}' in ${repo}@${tag}" >&2
+        return 1
+    fi
+    local asset_name
+    asset_name="$(basename "${href}")"
+    digest="$(grep -oE "aria-label=\"Copy to clipboard digest for ${asset_name}\"[^>]*value=\"sha256:[0-9a-f]{64}\"" "${html_file}" | grep -oE '[0-9a-f]{64}' | head -n 1 || true)"
+    rm -f "${html_file}"
+    printf '%s %s\n' "https://github.com${href}" "${digest}"
 }
 
 # Extract an AppImage natively into /opt/<opt_name>, symlink /usr/bin/<bin_name>, and copy icon if present.
