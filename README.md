@@ -38,8 +38,8 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **Full `nvcc` CUDA Dev:** Containerized via Podman CDI + `ujust setup-cuda-distrobox`
 
 ### Gaming, Capture & Peripherals
-- **Launchers & Layers (Terra / Fedora native RPMs, no GameMode):** `steam`, `faugus-launcher`, `heroic-games-launcher`, `terra-gamescope` (+ `x86_64`/`i686` libs), `terra-mangohud` (`x86_64`/`i686`), `ScopeBuddy`, `protonplus`, `steam-devices`
-- **Shader Pre-compilation:** [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller) extracted natively into `/opt/scskiller` (`/usr/bin/scskiller` + desktop launcher)
+- **Launchers & Layers (Terra / Fedora native RPMs, no GameMode):** `steam`, `faugus-launcher`, `heroic-games-launcher`, `lutris`, `terra-gamescope` (+ `x86_64`/`i686` libs), `terra-mangohud` (`x86_64`/`i686`), `ScopeBuddy`, `protonplus`, `steam-devices`
+- **Shader Pre-compilation:** [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller) (official Linux AppImage, SHA-256 verified, extracted natively into `/opt/scskiller`)
 - **Capture & Creative:** `obs-studio` (NVENC) + [OBS VkCapture](https://github.com/nowrep/obs-vkcapture) (`obs-studio-plugin-vkcapture` + 64/32-bit hook libs), `blender`, `vesktop`
 - **Peripherals:** Signed `kmod-openrazer` + `openrazer-daemon` + `python3-openrazer` + `polychromatic`
 
@@ -49,18 +49,21 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **C/C++/Rust/Iced/Flutter Build Headers & `containers.dev`:** `gcc`, `g++`, `clang`, `mold`, `cmake`, `ninja-build`, `pkgconf`, Wayland/Vulkan/xkbcommon/fontconfig/OpenSSL/GTK3/xz `-devel`, `podman-docker` + `podman.socket`, `distrobox`
 - **CLI & Scripting Suite:** `mise`, `starship`, `fastfetch`, `curl`, `aria2` (`aria2c`), `mpv`, `wl-clipboard`, `ydotool` (+ `/dev/uinput` udev rule), `jq`, `yq`, `ripgrep`, `fd-find`, `bat`, `eza`, `fzf`, `zoxide`, `btop`, `tree`, `bc`, `socat`, `rsync`, `7zip`, `lsof`, `strace`, `bind-utils`, `nmap-ncat`, `sqlite`, `poppler-utils`, `ImageMagick`, `ShellCheck`, `hyperfine`, `git`, `gh`, `tmux`
 
-### Desktop, Browsers, Terminals, Fonts & Packaging Utilities
-- **Browsers:** Native `firefox`, `zen-browser` (Terra), `brave-origin` (Brave RPM repo)
-- **Terminals & Prompt:** `kitty`, **Rex** + [Rex Rune](https://github.com/shuv1337/rex-rune) (local-only Unix socket; network services disabled), `starship`
+### Desktop, Browsers, Media, Security & Fonts
+- **Browsers:** Native `firefox`, `zen-browser` (Terra), `brave-origin` (Brave RPM repo), **BrowserOS** (official AppImage, SHA-256 verified, extracted to `/opt/browseros`)
+- **AI Desktop Clients (native-first):** **OpenCode Desktop** (official SHA-256 verified RPM), **T3 Code Desktop** (official SHA-256 verified AppImage extracted to `/opt/t3code`), **Rex** + [Rex Rune](https://github.com/shuv1337/rex-rune) (local-only Unix socket)
+- **Multimedia & Security (native RPMs):** `mpv`, `strawberry`, `lollypop`, `keepassxc` (plus `ujust setup-keepassxc-brave` for Brave-Origin native messaging)
+- **Terminals & Prompt:** `kitty`, `starship`
 - **Nerd Fonts (Terra):** JetBrainsMono, FiraCode, CascadiaCode, GeistMono, Hack, Meslo, and NerdFontsSymbolsOnly
-- **Desktop & Media:** `kde-connect` (firewalld service enabled), full Negativo17 codecs (`ffmpeg`, GStreamer `good`/`bad`/`ugly`/`libav`/`vaapi`) & KDE thumbnailers (`ffmpegthumbs`, `kdegraphics-thumbnailers`, `kf6-kimageformats`, `qt6-qtimageformats`), `fcitx5` + `fcitx5-qt` + `minisign` (Superwhisper KDE Plasma prerequisites)
-- **Flatpak & AppImage Utilities:** Native `flatseal` + `fuse`/`fuse-libs`, plus automated first-boot Flathub installation of [Warehouse](https://github.com/flattool/warehouse) and [Gear Lever](https://github.com/mijorus/gearlever) via `flathub-tools.service`
+- **Desktop & Codecs:** `kde-connect` (firewalld service enabled), full Negativo17 codecs (`ffmpeg`, GStreamer `good`/`bad`/`ugly`/`libav`/`vaapi`) & KDE thumbnailers (`ffmpegthumbs`, `kdegraphics-thumbnailers`, `kf6-kimageformats`, `qt6-qtimageformats`), `fcitx5` + `fcitx5-qt` + `minisign` (Superwhisper KDE Plasma prerequisites)
+- **Flatpak Policy:** `flatpak` binary is shipped available with **zero preinstalled Flatpak packages** (no `flathub-tools.service` or `flatseal`)
 
 ### Runtime-Updatable User Layer (`ujust` + `mise`)
 Managed in `system_files/usr/share/ublue-os/just/60-custom.just` so fast-moving tools update without OS rebuilds or reboots:
 - **`mise` globals:** `node@lts`, `bun`, `rust`, `java@temurin-21`, `flutter`, `gradle`, `kotlin`, `godot` (standard GDScript), `ruff`, `ty`, `shfmt`, `opencode`, `codex`, `t3code`, `@devcontainers/cli`
 - **Self-updating native `~/.local` apps:** `claude-code`, `zed`, `superwhisper` (official Linux installer), `antigravity` helper (`ujust setup-antigravity <tarball>`)
-- **Writable SDKs & Containers:** Android cmdline-tools/NDK/CMake into `~/Android/Sdk`, `cuda-dev` Distrobox (`nvidia/cuda:12.8.1-devel-ubuntu24.04`), local `rex server install`, and user groups (`libvirt`, `kvm`, `plugdev`, `input`)
+- **Writable SDKs & Containers:** Android cmdline-tools/NDK/CMake into `~/Android/Sdk`, `cuda-dev` Distrobox (`nvidia/cuda:12.8.1-devel-ubuntu24.04`), `ujust setup-unsloth` (Python 3.13 + `uv` inside `cuda-dev`), local `rex server install`, `ujust setup-keepassxc-brave`, and user groups (`libvirt`, `kvm`, `plugdev`, `input`)
+- **Diagnostics & Workload Modes:** `ujust doctor` (GPU, core daemons, `greenboot`, `beesd`, shader caches, Flatpak policy, KeePassXC bridge) and `ujust gpu-mode <game|ai|status>` (stops `llama-server`/`unsloth` to free VRAM and switches `scxctl` profile)
 
 ---
 
@@ -98,8 +101,9 @@ cosign verify --new-bundle-format=false --key cosign.pub ghcr.io/mheci/os:latest
 
 ## Autonomous CI
 
-- **Pre-flight `lint` job:** Runs `just check`, `shellcheck`, and `actionlint` before any container build.
-- **Build, Lint & Smoke Test (`build.yml`):** Builds the image, runs `bootc container lint`, executes a post-build container smoke test verifying core binaries, RPMs, immutable `/opt`, systemd unit enablement, and system configs, skips `chunkah` rechunking on PRs, and verifies the published Cosign signature against `cosign.pub`.
+- **Pre-flight `lint` job:** Runs `just lint` (`just check`, `shellcheck` across all scripts including extensionless `bees-autodetect`, and `actionlint`) before any container build.
+- **Build, Lint & Smoke Test (`build.yml`):** Builds the image, runs `bootc container lint`, invokes the shared `just smoke-test` (`build_files/verify-image.sh` + `build_files/manifest/expectations.env` + variant adapters) including a `greenboot` dry-run and zero-preinstalled-Flatpaks assertion, skips `chunkah` rechunking on PRs, and verifies the published Cosign signature against `cosign.pub`.
+- **Weekly QEMU Smoke-Boot (`smoke-boot.yml`):** Builds a `qcow2` via `bootc-image-builder` every Sunday at 06:30 UTC (or on `workflow_dispatch`) and boots it headlessly in QEMU to verify kernel and systemd startup without panics or emergency mode.
 - **Self-Closing Failure Alerts:** Scheduled daily build failures automatically open/update a single `ci-failure` GitHub Issue and close it on the next passing `main` build.
 - **Dependency Automation (`renovate.json5`):** Mend Renovate groups GitHub Actions and `cosign-release` updates into one weekly auto-merging PR (`ci(deps):`), keeps `Containerfile` floating tags unpinned, and opens a manual-review PR only on major `FEDORA_VERSION` upgrades.
 - **GHCR Retention (`clean.yml`):** Weekly pruning removes untagged/orphaned artifacts and images older than 30 days across `os` and `os-sway` while keeping at least the last 14 tagged builds per image for `bootc` rollbacks.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=T3 Code
+Comment=T3 Code desktop client
+Exec=/usr/bin/t3code %U
+Icon=t3code
+Terminal=false
+Type=Application
+Categories=Development;IDE;
+StartupNotify=true
