@@ -37,27 +37,15 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
-      - name: Check Just Syntax
-        shell: bash
-        run: just check
-
-      - name: ShellCheck scripts
+      - name: Install actionlint
         shell: bash
         run: |
           set -euo pipefail
-          shellcheck \
-            build_files/*.sh \
-            system_files/etc/profile.d/*.sh \
-            system_files/usr/libexec/bees-autodetect \
-            system_files/usr/lib/greenboot/check/required.d/*.sh \
-            system_files/usr/lib/greenboot/check/wanted.d/*.sh
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- latest /usr/local/bin
 
-      - name: Lint GitHub Actions workflows
+      - name: Lint scripts, justfiles, and workflows
         shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- latest /tmp
-          /tmp/actionlint
+        run: just lint
 
   build_push:
     name: Build and push (${{ matrix.image_name }})
@@ -122,108 +110,7 @@ jobs:
             "${VARIANT}"
 
       - name: Smoke Test Built Image
-        run: |
-          podman run --rm -e VARIANT="${VARIANT}" --entrypoint /usr/bin/bash "localhost/${IMAGE_NAME}:${DEFAULT_TAG}" -ceu '
-            echo "==> Checking core binaries..."
-            for bin in \
-              llama-server llama-cli \
-              scx_lavd scxctl \
-              earlyoom lact beesd compsize \
-              cardwire cardwire-gui scopebuddy scb \
-              scskiller nvidia-smi \
-              steam gamescope mangohud obs \
-              bun node npm npx deno uv uvx \
-              fastfetch curl aria2c mpv wl-copy \
-              jq yq ydotool bat eza fzf zoxide btop \
-              shellcheck hyperfine xerj \
-              mise starship rex rex-rune \
-              fcitx5 kitty firefox \
-              android-studio blender dotnet javac; do
-              command -v "${bin}" >/dev/null || { echo "MISSING BINARY: ${bin}" >&2; exit 1; }
-            done
-
-            if [[ "${VARIANT}" == "sway" ]]; then
-              for bin in sway swaybg swayidle swaylock waybar mako fuzzel grim slurp kanshi greetd tuigreet thunar; do
-                command -v "${bin}" >/dev/null || { echo "MISSING SWAY BINARY: ${bin}" >&2; exit 1; }
-              done
-            fi
-
-            echo "==> Checking key RPMs..."
-            for pkg in \
-              kmod-nvidia kmod-openrazer openrazer-daemon polychromatic \
-              scx-scheds scx-tools lact terra-gamescope terra-gamescope-libs \
-              terra-mangohud earlyoom bees greenboot greenboot-default-health-checks \
-              obs-studio-plugin-vkcapture flatseal \
-              zen-browser brave-origin unityhub \
-              faugus-launcher heroic-games-launcher; do
-              rpm -q "${pkg}" >/dev/null || { echo "MISSING RPM: ${pkg}" >&2; exit 1; }
-            done
-
-            if [[ "${VARIANT}" == "kinoite" ]]; then
-              rpm -q kde-connect >/dev/null || { echo "MISSING RPM: kde-connect" >&2; exit 1; }
-            elif [[ "${VARIANT}" == "sway" ]]; then
-              for pkg in sway waybar mako fuzzel greetd tuigreet mate-polkit xdg-desktop-portal-wlr xorg-x11-server-Xwayland; do
-                rpm -q "${pkg}" >/dev/null || { echo "MISSING SWAY RPM: ${pkg}" >&2; exit 1; }
-              done
-            fi
-
-            test -x /usr/libexec/greenboot/greenboot || { echo "MISSING greenboot-rs binary" >&2; exit 1; }
-
-            echo "==> Checking immutable /opt..."
-            ls -la /opt
-            test -d /opt && test ! -L /opt && test -d /opt/scskiller
-
-            echo "==> Checking enabled systemd units..."
-            for unit in \
-              earlyoom.service \
-              greenboot-healthcheck.service \
-              greenboot-set-rollback-trigger.service \
-              scx_loader.service \
-              lactd.service \
-              cardwired.service \
-              libvirtd.service \
-              bees-autodetect.service \
-              flathub-tools.service \
-              rpm-ostreed-automatic.timer \
-              podman.socket; do
-              systemctl is-enabled "${unit}" >/dev/null || { echo "UNIT NOT ENABLED: ${unit}" >&2; exit 1; }
-            done
-
-            if [[ "${VARIANT}" == "sway" ]]; then
-              systemctl is-enabled greetd.service >/dev/null || { echo "UNIT NOT ENABLED: greetd.service" >&2; exit 1; }
-            fi
-
-            if systemctl is-enabled systemd-oomd.service 2>/dev/null | grep -qx enabled; then
-              echo "ERROR: systemd-oomd.service should be disabled" >&2
-              exit 1
-            fi
-
-            if systemctl is-enabled bootc-fetch-apply-updates.timer 2>/dev/null | grep -qx enabled; then
-              echo "ERROR: bootc-fetch-apply-updates.timer should be disabled (weekly rpm-ostreed-automatic.timer handles updates)" >&2
-              exit 1
-            fi
-
-            echo "==> Checking system config files..."
-            for cfg in \
-              /usr/lib/bootc/kargs.d/10-nvidia-kargs.toml \
-              /etc/default/earlyoom \
-              /etc/greenboot/greenboot.conf \
-              /etc/systemd/zram-generator.conf \
-              /etc/environment.d/90-gpu-dev.conf \
-              /etc/scx_loader/config.toml \
-              /usr/lib/systemd/system/rpm-ostreed-automatic.timer.d/zz-weekly-updates.conf \
-              /usr/share/ublue-os/just/60-custom.just; do
-              test -f "${cfg}" || { echo "MISSING CONFIG: ${cfg}" >&2; exit 1; }
-            done
-
-            if [[ "${VARIANT}" == "sway" ]]; then
-              for cfg in /etc/greetd/config.toml /etc/sway/config.d/90-sway-defaults.conf; do
-                test -f "${cfg}" || { echo "MISSING SWAY CONFIG: ${cfg}" >&2; exit 1; }
-              done
-            fi
-
-            echo "==> Smoke test passed!"
-          '
+        run: just smoke-test "${IMAGE_NAME}" "${DEFAULT_TAG}" "${VARIANT}"
 
       # Skip rechunking, tagging, pushing, and signing on PRs (saves ~7m per PR)
       # https://github.com/coreos/chunkah for more info

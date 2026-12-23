@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
-# Apply overlay configs, wire ujust custom recipes, and enable system services.
+# Apply overlay configs, wire ujust custom recipes, publish shared daemon list, and enable system services.
 set -euox pipefail
 
 echo "::group::05 — Configure system files & services"
 trap 'echo "::endgroup::"' EXIT
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VARIANT="${VARIANT:-kinoite}"
-
-# Copy system_files overlay onto root filesystem
-cp -avf /ctx/system_files/. /
-
-# Copy Sway-specific system configs only on the Sway variant
-if [[ "${VARIANT}" == "sway" ]]; then
-    cp -avf /ctx/sway_files/. /
+VARIANT_DIR="${SCRIPT_DIR}/variants/${VARIANT}"
+VARIANT_ENV="${VARIANT_DIR}/variant.env"
+if [[ ! -f "${VARIANT_ENV}" ]]; then
+    echo "ERROR: Unsupported VARIANT='${VARIANT}' (missing ${VARIANT_ENV})" >&2
+    exit 1
 fi
+# shellcheck source=/dev/null
+source "${VARIANT_ENV}"
+# shellcheck source=manifest/expectations.env
+source "${SCRIPT_DIR}/manifest/expectations.env"
+
+# Copy shared system_files overlay onto root filesystem
+cp -avf "${SCRIPT_DIR}/system_files/." /
+
+# Copy variant-specific overlay if the adapter provides one
+if [[ -d "${VARIANT_DIR}/overlay" ]]; then
+    cp -avf "${VARIANT_DIR}/overlay/." /
+fi
+
+# Publish canonical core-daemon list for greenboot 10_services_check.sh and ujust doctor
+mkdir -p /usr/share/mheci-os
+printf '%s\n' "${CORE_DAEMONS[@]}" > /usr/share/mheci-os/core-daemons.list
 
 # Wire custom ujust recipes into global uBlue justfile
 if [[ -f /usr/share/ublue-os/justfile ]]; then
@@ -22,26 +37,22 @@ if [[ -f /usr/share/ublue-os/justfile ]]; then
     fi
 fi
 
-# Enable system services
-systemctl enable podman.socket
-systemctl enable scx_loader.service
-systemctl enable lactd.service
-systemctl enable cardwired.service
-systemctl enable libvirtd.service
-systemctl enable earlyoom.service
-systemctl enable greenboot-healthcheck.service
-systemctl enable greenboot-set-rollback-trigger.service
-systemctl enable bees-autodetect.service
-systemctl enable flathub-tools.service
+# Enable common system units from the shared manifest
+for unit in "${EXPECTED_ENABLED_UNITS[@]}"; do
+    systemctl enable "${unit}"
+done
 
 # Weekly OS update check only (overrides ublue-os-update-services daily timer via zz-weekly-updates.conf)
-systemctl enable rpm-ostreed-automatic.timer
 if systemctl list-unit-files bootc-fetch-apply-updates.timer >/dev/null 2>&1; then
     systemctl disable bootc-fetch-apply-updates.timer || true
 fi
 
-if [[ "${VARIANT}" == "sway" ]]; then
-    systemctl enable greetd.service
+# Enable variant-specific systemd units
+for unit in "${VARIANT_ENABLE_UNITS[@]}"; do
+    systemctl enable "${unit}"
+done
+
+if [[ "${VARIANT_SET_GRAPHICAL_TARGET:-0}" -eq 1 ]]; then
     systemctl set-default graphical.target
 fi
 
@@ -59,9 +70,11 @@ if systemctl list-unit-files nvidia-powerd.service >/dev/null 2>&1; then
     systemctl enable nvidia-powerd.service || true
 fi
 
-# Allow KDE Connect through firewalld by default on Kinoite
-if [[ "${VARIANT}" == "kinoite" ]] && command -v firewall-offline-cmd >/dev/null 2>&1; then
-    firewall-offline-cmd --add-service=kdeconnect || true
+# Enable variant-specific firewalld services
+if [[ "${#VARIANT_FIREWALL_SERVICES[@]}" -gt 0 ]] && command -v firewall-offline-cmd >/dev/null 2>&1; then
+    for fw_svc in "${VARIANT_FIREWALL_SERVICES[@]}"; do
+        firewall-offline-cmd --add-service="${fw_svc}" || true
+    done
 fi
 
 # Ensure Rex network services stay disabled (local-only Unix socket via `ujust setup-rex-local`)

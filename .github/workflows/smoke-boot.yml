@@ -1,0 +1,99 @@
+---
+name: Smoke-boot qcow2 in QEMU
+
+on:
+  schedule:
+    - cron: '30 6 * * 0'  # Weekly Sunday 06:30 UTC (after cleanup, before weekly desktop updates)
+  workflow_dispatch:
+
+env:
+  IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
+  IMAGE_NAME: "os"
+  DEFAULT_TAG: "latest"
+  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  smoke_boot:
+    name: Build qcow2 and smoke-boot in QEMU
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+
+    steps:
+      - name: Prepare environment
+        run: |
+          {
+            echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}"
+            echo "IMAGE_NAME=${IMAGE_NAME,,}"
+            echo "USER_UID=$(id -u)"
+            echo "USER_GID=$(id -g)"
+          } >> "$GITHUB_ENV"
+
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          extra-squeeze: true
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build qcow2 via bootc-image-builder
+        id: bib
+        uses: osbuild/bootc-image-builder-action@028e4d28330efe546229eb9cb52aee78174d2347 # main
+        with:
+          builder-image: ${{ env.BIB_IMAGE }}
+          config-file: ./disk_config/disk.toml
+          image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}
+          chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
+          types: qcow2
+          additional-args: --use-librepo=True
+
+      - name: Install QEMU & boot qcow2 headlessly
+        env:
+          OUT_DIR: ${{ steps.bib.outputs.output-directory }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf
+          QCOW2="$(find "${OUT_DIR}" -name '*.qcow2' | head -n 1)"
+          if [[ -z "${QCOW2}" ]]; then
+            echo "ERROR: No qcow2 artifact found in ${OUT_DIR}" >&2
+            exit 1
+          fi
+          OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
+          if [[ ! -f "${OVMF_CODE}" ]]; then
+            OVMF_CODE="/usr/share/OVMF/OVMF_CODE.fd"
+          fi
+          ACCEL="-accel tcg"
+          if [[ -w /dev/kvm ]]; then
+            ACCEL="-enable-kvm -cpu host"
+          fi
+          SERIAL_LOG="/tmp/qemu-serial.log"
+          # Boot for up to 180s and verify the kernel + systemd reached boot targets cleanly.
+          # shellcheck disable=SC2086
+          timeout 180 qemu-system-x86_64 \
+            ${ACCEL} \
+            -m 4096 -smp 2 \
+            -bios "${OVMF_CODE}" \
+            -drive "file=${QCOW2},if=virtio,format=qcow2" \
+            -display none \
+            -serial "file:${SERIAL_LOG}" \
+            -no-reboot || true
+          echo "==> QEMU serial log tail:"
+          tail -n 80 "${SERIAL_LOG}" || true
+          if grep -qE "Kernel panic|Emergency Mode|Failed to start Switch Root" "${SERIAL_LOG}"; then
+            echo "ERROR: Smoke-boot detected fatal boot error!" >&2
+            exit 1
+          fi
+          if ! grep -qE "Linux version|systemd|login:" "${SERIAL_LOG}"; then
+            echo "ERROR: Smoke-boot produced no expected kernel/systemd output." >&2
+            exit 1
+          fi
+          echo "==> Smoke-boot check passed!"

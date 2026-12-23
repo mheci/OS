@@ -5,6 +5,10 @@ set -euox pipefail
 echo "::group::01 — Install OGC kernel & akmods"
 trap 'echo "::endgroup::"' EXIT
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib-build.sh
+source "${SCRIPT_DIR}/lib-build.sh"
+
 # Bypass dracut/rpm-ostree triggers during kernel swap; initramfs is rebuilt cleanly in step 06
 pushd /usr/lib/kernel/install.d
     mv -f 05-rpmostree.install 05-rpmostree.install.bak
@@ -32,7 +36,7 @@ done
 
 rm -rf /usr/lib/modules
 
-dnf5 -y install \
+dnf5_retry -y install \
     /tmp/kernel-rpms/kernel-[0-9]*.rpm \
     /tmp/kernel-rpms/kernel-core-*.rpm \
     /tmp/kernel-rpms/kernel-modules-*.rpm \
@@ -72,7 +76,7 @@ KMOD_RPMS=(
 shopt -u nullglob
 
 if [[ "${#KMOD_RPMS[@]}" -gt 0 ]]; then
-    dnf5 -y install "${KMOD_RPMS[@]}"
+    dnf5_retry -y install "${KMOD_RPMS[@]}"
 fi
 
 pushd /usr/lib/kernel/install.d

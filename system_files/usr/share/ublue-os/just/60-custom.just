@@ -1,4 +1,4 @@
-# mheci/OS user-layer setup & maintenance recipes (runtime-updatable without rebooting)
+# mheci/OS user-layer setup, diagnostics & maintenance recipes (runtime-updatable without rebooting)
 
 # Run all recommended mheci/OS first-boot user-layer setups
 setup-all:
@@ -7,6 +7,7 @@ setup-all:
     ujust setup-superwhisper
     ujust setup-android-sdk
     ujust setup-rex-local
+    ujust setup-keepassxc-brave
     ujust setup-cuda-distrobox
 
 # Install/update runtime-updatable AI coding agents, editors, and dev runtimes in user-space
@@ -35,6 +36,7 @@ setup-ai-tools:
     echo "==> Installing Zed (native self-updating ~/.local build)..."
     curl -f https://zed.dev/install.sh | sh
     echo "==> Google Antigravity: download latest Linux x64 tarball from https://antigravity.google/download or run 'ujust setup-antigravity <tarball_path>'"
+    echo "==> Note: OpenCode Desktop, BrowserOS, T3 Code Desktop, and Rex are pre-baked natively in the OS image."
 
 # Install or update Google Antigravity into ~/.local/share/antigravity from a downloaded Linux tarball
 setup-antigravity tarball:
@@ -108,20 +110,48 @@ setup-cuda-distrobox:
         --yes
     echo "Created 'cuda-dev'. Enter with: distrobox enter cuda-dev"
 
-# Add current user to libvirt, kvm, plugdev, and input groups (KVM, OpenRazer, ydotool/dotool)
+# Install Unsloth inside the cuda-dev Distrobox (Python 3.13 + CUDA 12.8)
+setup-unsloth:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ujust setup-cuda-distrobox
+    distrobox enter cuda-dev -- bash -euo pipefail -c '
+        if ! command -v uv >/dev/null 2>&1; then
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+            export PATH="${HOME}/.local/bin:${PATH}"
+        fi
+        mkdir -p "${HOME}/.local/share/unsloth"
+        uv venv "${HOME}/.local/share/unsloth/venv" --python 3.13
+        uv pip install --python "${HOME}/.local/share/unsloth/venv/bin/python" unsloth --torch-backend=auto
+        echo "Unsloth installed at ~/.local/share/unsloth/venv (run inside cuda-dev Distrobox)."
+    '
+
+# Link KeePassXC browser native-messaging manifest for Brave-Origin (separate config dir from Brave-Browser)
+setup-keepassxc-brave:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SRC="${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.keepassxc.keepassxc_browser.json"
+    ALT_SRC="/etc/chromium/native-messaging-hosts/org.keepassxc.keepassxc_browser.json"
+    DEST_DIR="${HOME}/.config/BraveSoftware/Brave-Origin/NativeMessagingHosts"
+    mkdir -p "${DEST_DIR}"
+    if [[ -f "${SRC}" ]]; then
+        ln -sf "${SRC}" "${DEST_DIR}/org.keepassxc.keepassxc_browser.json"
+        echo "Linked KeePassXC native-messaging manifest from ${SRC} -> ${DEST_DIR}/"
+    elif [[ -f "${ALT_SRC}" ]]; then
+        ln -sf "${ALT_SRC}" "${DEST_DIR}/org.keepassxc.keepassxc_browser.json"
+        echo "Linked KeePassXC native-messaging manifest from ${ALT_SRC} -> ${DEST_DIR}/"
+    else
+        echo "Enable Browser Integration in KeePassXC (for Brave) first, then re-run 'ujust setup-keepassxc-brave'." >&2
+        exit 1
+    fi
+
+# Add current user to libvirt, kvm, plugdev, and input groups (KVM, OpenRazer, ydotool)
 setup-virt-groups:
     #!/usr/bin/env bash
     set -euo pipefail
     sudo usermod -aG libvirt,kvm,plugdev,input "${USER}"
     systemctl --user enable --now openrazer-daemon.service || true
     echo "Added ${USER} to libvirt, kvm, plugdev, and input groups. Log out and back in to apply."
-
-# Install Warehouse and Gear Lever from Flathub (also auto-installed on first online boot)
-setup-flatpak-tools:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak install --system --noninteractive -y flathub io.github.flattool.Warehouse it.mijorus.gearlever
 
 # Show automated beesd Btrfs deduplication timer status and configs
 bees-status:
@@ -142,6 +172,99 @@ setup-rex-local:
     set -euo pipefail
     rex server install
     echo "Rex local user server configured. Launch Rex Rune from your application menu."
+
+# Toggle GPU/scheduler workload mode: game (stops llama-server/unsloth & switches scx to gaming), ai, or status
+gpu-mode mode="status":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    MODE="{{ mode }}"
+    case "${MODE}" in
+        game)
+            echo "==> Switching to GAME mode..."
+            for proc in llama-server unsloth; do
+                if pgrep -f "${proc}" >/dev/null 2>&1; then
+                    echo "Stopping ${proc} to free VRAM..."
+                    pkill -TERM -f "${proc}" || true
+                fi
+            done
+            if command -v scxctl >/dev/null 2>&1; then
+                scxctl switch --sched lavd --mode gaming || true
+            fi
+            sleep 1
+            if command -v nvidia-smi >/dev/null 2>&1; then
+                nvidia-smi --query-gpu=name,memory.used,memory.free,power.draw --format=csv,noheader
+            fi
+            ;;
+        ai)
+            echo "==> Switching to AI mode..."
+            if command -v scxctl >/dev/null 2>&1; then
+                scxctl switch --sched lavd --mode auto || true
+            fi
+            if command -v nvidia-smi >/dev/null 2>&1; then
+                nvidia-smi --query-gpu=name,memory.used,memory.free,power.draw --format=csv,noheader
+            fi
+            ;;
+        status)
+            if command -v nvidia-smi >/dev/null 2>&1; then
+                echo "GPU:"
+                nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total,utilization.gpu,power.draw --format=csv,noheader
+            fi
+            if command -v scxctl >/dev/null 2>&1; then
+                echo "Scheduler:"
+                scxctl get || true
+            fi
+            echo "Running AI processes:"
+            pgrep -af 'llama-server|unsloth' || echo "  (none)"
+            ;;
+        *)
+            echo "Usage: ujust gpu-mode <game|ai|status>" >&2
+            exit 1
+            ;;
+    esac
+
+# Run unified OS health diagnostics (GPU, daemons, greenboot, beesd, shader cache, Flatpak policy, KeePassXC bridge)
+doctor:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "=== mheci/OS doctor ==="
+    echo "--- GPU & CUDA ---"
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total --format=csv,noheader || echo "WARN: nvidia-smi failed"
+    else
+        echo "MISSING: nvidia-smi"
+    fi
+    echo "--- Core Daemons ---"
+    if [[ -f /usr/share/mheci-os/core-daemons.list ]]; then
+        while IFS= read -r svc; do
+            [[ -z "${svc}" || "${svc}" == \#* ]] && continue
+            state="$(systemctl is-active "${svc}" 2>/dev/null || echo inactive)"
+            printf '  %-24s %s\n' "${svc}" "${state}"
+        done </usr/share/mheci-os/core-daemons.list
+    fi
+    echo "--- Greenboot ---"
+    if [[ -x /usr/libexec/greenboot/greenboot ]]; then
+        echo "  greenboot-rs binary: ok"
+        /usr/lib/greenboot/check/required.d/10_nvidia_kmod_check.sh || true
+    else
+        echo "  MISSING: /usr/libexec/greenboot/greenboot"
+    fi
+    echo "--- beesd Btrfs Dedup ---"
+    systemctl list-timers 'beesd@*' --all --no-pager 2>/dev/null || echo "  (no timers)"
+    echo "--- Flatpak Policy (expect 0 preinstalled) ---"
+    if command -v flatpak >/dev/null 2>&1; then
+        COUNT="$(flatpak list --app --columns=application 2>/dev/null | wc -l || echo 0)"
+        echo "  installed flatpak apps: ${COUNT}"
+    fi
+    echo "--- KeePassXC / Brave-Origin Bridge ---"
+    BRIDGE="${HOME}/.config/BraveSoftware/Brave-Origin/NativeMessagingHosts/org.keepassxc.keepassxc_browser.json"
+    if [[ -e "${BRIDGE}" ]]; then
+        echo "  Brave-Origin native messaging: ok"
+    else
+        echo "  Brave-Origin native messaging: not linked (run 'ujust setup-keepassxc-brave')"
+    fi
+    echo "--- Shader Caches ---"
+    echo "  __GL_SHADER_DISK_CACHE_SIZE=${__GL_SHADER_DISK_CACHE_SIZE:-unset}"
+    echo "  MESA_SHADER_CACHE_MAX_SIZE=${MESA_SHADER_CACHE_MAX_SIZE:-unset}"
 
 # Update all runtime-updatable user-layer tools without rebooting
 update-user-tools:

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=BrowserOS
+Comment=AI-native Chromium browser
+Exec=/usr/bin/browseros %U
+Icon=browseros
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true

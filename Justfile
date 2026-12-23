@@ -438,17 +438,38 @@ spawn-vm rebuild="0" type="qcow2" ram="6G":
       --vsock=false --pass-ssh-key=false \
       -i ./output/**/*.{{ type }}
 
-# Runs shell check on all Bash scripts
+# Smoke-test a built image using the shared verification module (matches CI)
+[group('Utility')]
+smoke-test $target_image=image_name $tag=default_tag $variant="kinoite":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    podman run --rm \
+        -e VARIANT="${variant}" \
+        -v "${PWD}/build_files:/verify:ro,Z" \
+        --entrypoint /usr/bin/bash \
+        "localhost/${target_image}:${tag}" \
+        /verify/verify-image.sh "${variant}"
+
+# Runs authoritative repo lint (just syntax, shellcheck incl. extensionless scripts, and actionlint if installed)
 lint:
     #!/usr/bin/env bash
-    set -eoux pipefail
-    # Check if shellcheck is installed
+    set -euo pipefail
+    just check
     if ! command -v shellcheck &> /dev/null; then
-        echo "shellcheck could not be found. Please install it."
+        echo "shellcheck could not be found. Please install it." >&2
         exit 1
     fi
-    # Run shellcheck on all Bash scripts
-    find . -iname "*.sh" -type f -exec shellcheck "{}" ';'
+    shellcheck -x -P build_files \
+        build_files/*.sh \
+        build_files/manifest/*.env \
+        build_files/variants/*/variant.env \
+        system_files/etc/profile.d/*.sh \
+        system_files/usr/libexec/bees-autodetect \
+        system_files/usr/lib/greenboot/check/required.d/*.sh \
+        system_files/usr/lib/greenboot/check/wanted.d/*.sh
+    if command -v actionlint &> /dev/null; then
+        actionlint
+    fi
 
 # Runs shfmt on all Bash scripts
 format:
