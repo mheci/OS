@@ -459,7 +459,7 @@ lint:
         echo "shellcheck could not be found. Please install it." >&2
         exit 1
     fi
-    shellcheck \
+    shellcheck -x -P build_files \
         build_files/*.sh \
         build_files/manifest/*.env \
         build_files/variants/*/variant.env \

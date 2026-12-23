@@ -109,7 +109,7 @@ extract_appimage_to_opt() {
     rm -rf "${extract_dir}" "${opt_dir}"
     mkdir -p "${extract_dir}" "${opt_dir}"
     (
-        cd "${extract_dir}"
+        cd "${extract_dir}" || exit 1
         timeout 90 "${appimage_path}" --appimage-extract >/dev/null
     )
     cp -a "${extract_dir}/squashfs-root/." "${opt_dir}/"
