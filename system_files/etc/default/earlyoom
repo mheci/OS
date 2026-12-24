@@ -3,4 +3,4 @@
 # -M 1638400,819200 -> SIGTERM at 1.6 GB free RAM (~5%), SIGKILL at 800 MB (~2.5%)
 # -S 1638400,819200 -> SIGTERM at 1.6 GB free zram (~10%), SIGKILL at 800 MB (~5%)
 # -r 3600           -> hourly status heartbeat in journald (low log noise)
-EARLYOOM_ARGS="-M 1638400,819200 -S 1638400,819200 -r 3600 --avoid '(^|/)(systemd|kwin_wayland|plasmashell|sddm|sway|waybar|greetd|mako|pipewire|wireplumber|dbus-broker|dbus-daemon|sshd|kitty|rex|rex-rune|scx_lavd|lactd|beesd)$' --prefer '(^|/)(cc1|cc1plus|clang|rustc|mold|ld|lld|gradle|java|llama-server|llama-cli|Web Content|Isolated Web Co|chrome|brave|node|bun)$'"
+EARLYOOM_ARGS="-M 1638400,819200 -S 1638400,819200 -r 3600 --avoid '(^|/)(systemd|kwin_wayland|plasmashell|sddm|sway|waybar|greetd|mako|pipewire|wireplumber|dbus-broker|dbus-daemon|sshd|kitty|rex|rex-rune|scx_lavd|lactd|beesd)$' --prefer '(^|/)(cc1|cc1plus|clang|rustc|mold|ld|lld|gradle|java|Web Content|Isolated Web Co|chrome|brave|node|bun)$'"

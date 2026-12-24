@@ -9,42 +9,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib-build.sh
 source "${SCRIPT_DIR}/lib-build.sh"
 
-# --- Native llama.cpp CUDA (from ghcr.io/ggml-org/llama.cpp:full-cuda) ---
-mkdir -p /usr/lib64/llama-cpp
-
-cp -av /tmp/llama-cpp/app/lib*.so* /usr/lib64/llama-cpp/
-
-shopt -s nullglob
-CUDA_LIBS=(
-    /tmp/llama-cpp/cuda-lib64/libcudart.so*
-    /tmp/llama-cpp/cuda-lib64/libcublas.so*
-    /tmp/llama-cpp/cuda-lib64/libcublasLt.so*
-    /tmp/llama-cpp/cuda-lib64/libnccl.so*
-    /tmp/llama-cpp/ubuntu-lib/libnccl.so*
-)
-shopt -u nullglob
-cp -av "${CUDA_LIBS[@]}" /usr/lib64/llama-cpp/
-
-for bin in /tmp/llama-cpp/app/llama-*; do
-    if [[ -f "${bin}" && -x "${bin}" && "${bin}" != *.sh && "${bin}" != *.py ]]; then
-        install -m 0755 "${bin}" "/usr/bin/$(basename "${bin}")"
-    fi
-done
-
-printf '%s\n' '/usr/lib64/llama-cpp' > /etc/ld.so.conf.d/llama-cpp.conf
-ldconfig
-
-echo "==> Verifying llama.cpp & CUDA backend shared library resolution..."
-for target in /usr/bin/llama-server /usr/lib64/llama-cpp/libggml-cuda.so; do
-    if [[ -e "${target}" ]]; then
-        ldd "${target}"
-        if ldd "${target}" | grep -q "not found"; then
-            echo "ERROR: Unresolved shared libraries in ${target}!" >&2
-            exit 1
-        fi
-    fi
-done
-
 # --- Official Superlogical Rex server/CLI (local Unix socket use; no remote daemon enabled) ---
 echo "==> Installing Superlogical Rex CLI/server..."
 fetch_url "https://pkgs.superlogical.com/rex/install.sh" /tmp/rex-install.sh

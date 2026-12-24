@@ -30,7 +30,7 @@
   ],
   "packageRules": [
     {
-      "description": "Keep floating Containerfile base/akmods/llama-cpp tags unpinned (daily cron pulls fresh builds)",
+      "description": "Keep floating Containerfile base/akmods tags unpinned (daily cron pulls fresh builds)",
       "matchFileNames": [
         "Containerfile"
       ],
@@ -38,8 +38,7 @@
         "docker"
       ],
       "matchPackageNames": [
-        "ghcr.io/ublue-os/**",
-        "ghcr.io/ggml-org/llama.cpp"
+        "ghcr.io/ublue-os/**"
       ],
       "pinDigests": false,
       "matchUpdateTypes": [

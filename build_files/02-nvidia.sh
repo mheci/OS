@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install NVIDIA Open drivers, CUDA runtime libs, NVIDIA Container Toolkit (CDI), and 32-bit multilib.
+# Install NVIDIA Open drivers, NVIDIA Container Toolkit (CDI), and 32-bit multilib.
 set -euox pipefail
 
 echo "::group::02 — Install NVIDIA Open drivers & CDI"
@@ -29,7 +29,7 @@ IMAGE_NAME="base" \
 # Remove Nouveau Vulkan ICDs to prevent conflicts with NVIDIA Vulkan
 rm -f /usr/share/vulkan/icd.d/nouveau_icd.*.json
 
-# Ensure libnvidia-ml.so symlink exists for CUDA/nvidia-smi consumers
+# Ensure libnvidia-ml.so symlink exists for NVML/nvidia-smi consumers
 if [[ -f /usr/lib64/libnvidia-ml.so.1 && ! -e /usr/lib64/libnvidia-ml.so ]]; then
     ln -sf libnvidia-ml.so.1 /usr/lib64/libnvidia-ml.so
 fi

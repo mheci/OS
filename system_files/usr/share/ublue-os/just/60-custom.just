@@ -8,7 +8,6 @@ setup-all:
     ujust setup-android-sdk
     ujust setup-rex-local
     ujust setup-keepassxc-brave
-    ujust setup-cuda-distrobox
 
 # Install/update runtime-updatable AI coding agents, editors, and dev runtimes in user-space
 setup-ai-tools:
@@ -95,37 +94,6 @@ setup-android-sdk:
         "cmake;3.31.5" \
         "ndk;27.2.12479018"
 
-# Create a CUDA nvcc development Distrobox with NVIDIA GPU passthrough
-setup-cuda-distrobox:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if distrobox list --no-color | awk '{print $3}' | grep -qx 'cuda-dev'; then
-        echo "Distrobox 'cuda-dev' already exists. Enter with: distrobox enter cuda-dev"
-        exit 0
-    fi
-    distrobox create \
-        --name cuda-dev \
-        --image docker.io/nvidia/cuda:12.8.1-devel-ubuntu24.04 \
-        --nvidia \
-        --yes
-    echo "Created 'cuda-dev'. Enter with: distrobox enter cuda-dev"
-
-# Install Unsloth inside the cuda-dev Distrobox (Python 3.13 + CUDA 12.8)
-setup-unsloth:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    ujust setup-cuda-distrobox
-    distrobox enter cuda-dev -- bash -euo pipefail -c '
-        if ! command -v uv >/dev/null 2>&1; then
-            curl -LsSf https://astral.sh/uv/install.sh | sh
-            export PATH="${HOME}/.local/bin:${PATH}"
-        fi
-        mkdir -p "${HOME}/.local/share/unsloth"
-        uv venv "${HOME}/.local/share/unsloth/venv" --python 3.13
-        uv pip install --python "${HOME}/.local/share/unsloth/venv/bin/python" unsloth --torch-backend=auto
-        echo "Unsloth installed at ~/.local/share/unsloth/venv (run inside cuda-dev Distrobox)."
-    '
-
 # Link KeePassXC browser native-messaging manifest for Brave-Origin (separate config dir from Brave-Browser)
 setup-keepassxc-brave:
     #!/usr/bin/env bash
@@ -173,7 +141,7 @@ setup-rex-local:
     rex server install
     echo "Rex local user server configured. Launch Rex Rune from your application menu."
 
-# Toggle GPU/scheduler workload mode: game (stops llama-server/unsloth & switches scx to gaming), ai, or status
+# Toggle GPU/scheduler workload mode: game (switches scx to gaming), auto, or status
 gpu-mode mode="status":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -181,22 +149,15 @@ gpu-mode mode="status":
     case "${MODE}" in
         game)
             echo "==> Switching to GAME mode..."
-            for proc in llama-server unsloth; do
-                if pgrep -f "${proc}" >/dev/null 2>&1; then
-                    echo "Stopping ${proc} to free VRAM..."
-                    pkill -TERM -f "${proc}" || true
-                fi
-            done
             if command -v scxctl >/dev/null 2>&1; then
                 scxctl switch --sched lavd --mode gaming || true
             fi
-            sleep 1
             if command -v nvidia-smi >/dev/null 2>&1; then
                 nvidia-smi --query-gpu=name,memory.used,memory.free,power.draw --format=csv,noheader
             fi
             ;;
-        ai)
-            echo "==> Switching to AI mode..."
+        auto)
+            echo "==> Switching to AUTO mode..."
             if command -v scxctl >/dev/null 2>&1; then
                 scxctl switch --sched lavd --mode auto || true
             fi
@@ -213,11 +174,9 @@ gpu-mode mode="status":
                 echo "Scheduler:"
                 scxctl get || true
             fi
-            echo "Running AI processes:"
-            pgrep -af 'llama-server|unsloth' || echo "  (none)"
             ;;
         *)
-            echo "Usage: ujust gpu-mode <game|ai|status>" >&2
+            echo "Usage: ujust gpu-mode <game|auto|status>" >&2
             exit 1
             ;;
     esac
@@ -227,7 +186,7 @@ doctor:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "=== mheci/OS doctor ==="
-    echo "--- GPU & CUDA ---"
+    echo "--- GPU ---"
     if command -v nvidia-smi >/dev/null 2>&1; then
         nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total --format=csv,noheader || echo "WARN: nvidia-smi failed"
     else
