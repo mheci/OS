@@ -9,7 +9,6 @@ on:
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
   DEFAULT_TAG: "latest"
-  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
   ISOTOVIDEO_IMAGE: "registry.opensuse.org/devel/openqa/containers/isotovideo:qemu-x86"
 
 concurrency:
@@ -44,8 +43,7 @@ jobs:
             echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}"
             echo "IMAGE_NAME=${MATRIX_IMAGE_NAME,,}"
             echo "VARIANT=${MATRIX_VARIANT}"
-            echo "USER_UID=$(id -u)"
-            echo "USER_GID=$(id -g)"
+            echo "DISK_DIR=${RUNNER_TEMP}/qcow2-${MATRIX_IMAGE_NAME,,}"
             echo "OPENQA_RESULTS_DIR=${RUNNER_TEMP}/openqa-results-${MATRIX_IMAGE_NAME,,}"
           } >> "$GITHUB_ENV"
 
@@ -57,40 +55,39 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Build UEFI qcow2 via bootc-image-builder
-        id: bib
-        uses: osbuild/bootc-image-builder-action@028e4d28330efe546229eb9cb52aee78174d2347 # main
-        with:
-          builder-image: ${{ env.BIB_IMAGE }}
-          config-file: ./disk_config/smoke-test.toml
-          image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}
-          chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
-          types: qcow2
-          additional-args: --use-librepo=True --rootfs=btrfs
+      - name: Install bcvk & enable KVM
+        run: bash build_files/ci-install-bcvk.sh
 
-      - name: Enable KVM access
+      - name: Build UEFI Btrfs qcow2 via bcvk to-disk
         run: |
           set -euo pipefail
-          if [[ -e /dev/kvm ]]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-            ls -l /dev/kvm
-          else
-            echo "WARN: /dev/kvm not present; isotovideo will fall back to software TCG."
+          mkdir -p "${DISK_DIR}"
+          IMAGE_REF="${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}"
+          podman pull "${IMAGE_REF}"
+
+          VIRTIOFSD_ARGS=()
+          VIRTIOFSD_BIN="$(command -v virtiofsd 2>/dev/null || find /usr/libexec /usr/lib -maxdepth 3 -name virtiofsd -type f 2>/dev/null | head -n 1 || true)"
+          if [[ -n "${VIRTIOFSD_BIN}" ]]; then
+            VIRTIOFSD_ARGS=(--virtiofsd "${VIRTIOFSD_BIN}")
           fi
+
+          bcvk to-disk \
+            --format qcow2 \
+            --filesystem btrfs \
+            --disk-size 30G \
+            --memory 4096 \
+            --vcpus 2 \
+            "${VIRTIOFSD_ARGS[@]}" \
+            --karg "console=ttyS0,115200" \
+            --karg "mheci.smoke_test=1" \
+            "${IMAGE_REF}" \
+            "${DISK_DIR}/disk.qcow2"
+          chmod 0644 "${DISK_DIR}/disk.qcow2"
+          ls -lh "${DISK_DIR}/disk.qcow2"
 
       - name: Boot qcow2 in standalone openQA isotovideo
-        env:
-          OUT_DIR: ${{ steps.bib.outputs.output-directory }}
         run: |
           set -euo pipefail
-          QCOW2="$(find "${OUT_DIR}" -name '*.qcow2' | head -n 1)"
-          if [[ -z "${QCOW2}" ]]; then
-            echo "ERROR: No qcow2 artifact found in ${OUT_DIR}" >&2
-            exit 1
-          fi
-          QCOW2_REL="${QCOW2#"${OUT_DIR}/"}"
           mkdir -p "${OPENQA_RESULTS_DIR}"
           chmod 0777 "${OPENQA_RESULTS_DIR}"
 
@@ -106,7 +103,7 @@ jobs:
           podman run --rm \
             "${KVM_PODMAN_ARGS[@]}" \
             -v "${PWD}/tests/openqa:/tests:ro" \
-            -v "${OUT_DIR}:/assets:ro" \
+            -v "${DISK_DIR}:/assets:ro" \
             -v "${OPENQA_RESULTS_DIR}:/results:rw" \
             -w /results \
             "${ISOTOVIDEO_IMAGE}" \
@@ -119,7 +116,7 @@ jobs:
             QEMUVGA=virtio \
             UEFI=1 \
             BOOTFROM=c \
-            "HDD_1=/assets/${QCOW2_REL}" \
+            HDD_1=/assets/disk.qcow2 \
             "${KVM_ISOTOVIDEO_ARGS[@]}"
 
       - name: Print openQA serial console & logs
