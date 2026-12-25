@@ -39,13 +39,10 @@ rm -rf /usr/lib/modules
 dnf5_retry -y install \
     /tmp/kernel-rpms/kernel-[0-9]*.rpm \
     /tmp/kernel-rpms/kernel-core-*.rpm \
-    /tmp/kernel-rpms/kernel-modules-*.rpm \
-    /tmp/kernel-rpms/kernel-devel-*.rpm
+    /tmp/kernel-rpms/kernel-modules-*.rpm
 
 dnf5 versionlock add \
     kernel \
-    kernel-devel \
-    kernel-devel-matched \
     kernel-core \
     kernel-modules \
     kernel-modules-core \
@@ -58,8 +55,6 @@ KMOD_RPMS=(
     /tmp/rpms/akmods/kmods/*openrazer*.rpm
     /tmp/rpms/akmods/common/*v4l2loopback*.rpm
     /tmp/rpms/akmods/kmods/*v4l2loopback*.rpm
-    /tmp/rpms/akmods/common/*xone*.rpm
-    /tmp/rpms/akmods/kmods/*xone*.rpm
     /tmp/rpms/akmods/common/*kvmfr*.rpm
     /tmp/rpms/akmods/kmods/*kvmfr*.rpm
     /tmp/rpms/akmods/common/*zenergy*.rpm
@@ -68,10 +63,6 @@ KMOD_RPMS=(
     /tmp/rpms/akmods/kmods/*nct6687d*.rpm
     /tmp/rpms/akmods-extra/extra/*ryzen_smu*.rpm
     /tmp/rpms/akmods-extra/kmods/*ryzen_smu*.rpm
-    /tmp/rpms/akmods-extra/extra/*gcadapter*.rpm
-    /tmp/rpms/akmods-extra/kmods/*gcadapter*.rpm
-    /tmp/rpms/akmods-extra/extra/*new-lg4ff*.rpm
-    /tmp/rpms/akmods-extra/kmods/*new-lg4ff*.rpm
 )
 shopt -u nullglob
 

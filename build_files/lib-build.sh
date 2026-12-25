@@ -135,6 +135,8 @@ extract_appimage_to_opt() {
         timeout 90 "${appimage_path}" --appimage-extract >/dev/null
     )
     cp -a "${extract_dir}/squashfs-root/." "${opt_dir}/"
+    # Strip non-English Chromium/Electron locale packs (keep en-US.pak)
+    find "${opt_dir}" -type f -path '*/locales/*.pak' ! -name 'en-US.pak' -delete
     chmod -R a+rX "${opt_dir}"
     chmod 0755 "${opt_dir}/AppRun"
     ln -sf "${opt_dir}/AppRun" "/usr/bin/${bin_name}"

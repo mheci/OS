@@ -16,7 +16,7 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 
 ### Base, Kernel, GPU & Display
 - **Base OS:** `ghcr.io/ublue-os/kinoite-main:45` (immutable `/opt` enabled for `/opt`-installing native RPMs)
-- **Kernel & Kmods:** `ublue-os/akmods:ogc-45` + `akmods-extra:ogc-45` (`openrazer`, `v4l2loopback`, `xone`, `kvmfr`, `zenergy`, `nct6687d`, `ryzen_smu`, `gcadapter_oc`, `new-lg4ff`)
+- **Kernel & Kmods:** `ublue-os/akmods:ogc-45` + `akmods-extra:ogc-45` (`openrazer`, `v4l2loopback`, `kvmfr`, `zenergy`, `nct6687d`, `ryzen_smu`)
 - **NVIDIA & Multi-GPU:**
   - `ublue-os/akmods-nvidia-open:ogc-45` (matched `nvidia-open` driver, NVIDIA Container Toolkit / CDI, 32-bit multilib, `libva-nvidia-driver`)
   - [cardwire](https://github.com/OpenGamingCollective/cardwire) + `cardwire-gui` (`cardwired.service`, replacing `switcheroo-control` & `supergfxctl`)
@@ -36,9 +36,9 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **XERJ ([xerj.org](https://xerj.org)):** Static Rust hybrid search & persistent AI agent memory binary installed natively at `/usr/bin/xerj` (plus `ujust setup-xerj-model` for the optional local neural query model bundle)
 
 ### Gaming, Capture & Peripherals
-- **Launchers & Layers (Terra / Fedora native RPMs, no GameMode):** `steam`, `faugus-launcher`, `heroic-games-launcher`, `lutris`, `terra-gamescope` (+ `x86_64`/`i686` libs), `terra-mangohud` (`x86_64`/`i686`), `ScopeBuddy`, `protonplus`, `steam-devices`
+- **Launchers & Layers (Terra / Fedora native RPMs, no GameMode):** `steam`, `faugus-launcher`, `heroic-games-launcher`, `terra-gamescope` (+ `x86_64`/`i686` libs), `terra-mangohud` (`x86_64`/`i686`), `ScopeBuddy`, `protonplus`, `steam-devices`
 - **Shader Pre-compilation:** [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller) (official Linux AppImage, SHA-256 verified, extracted natively into `/opt/scskiller`)
-- **Capture & Creative:** `obs-studio` (NVENC) + [OBS VkCapture](https://github.com/nowrep/obs-vkcapture) (`obs-studio-plugin-vkcapture` + 64/32-bit hook libs), `blender`, `vesktop`
+- **Capture & Creative:** `obs-studio` (NVENC) + [OBS VkCapture](https://github.com/nowrep/obs-vkcapture) (`obs-studio-plugin-vkcapture` + 64/32-bit hook libs), `blender`
 - **Peripherals:** Signed `kmod-openrazer` + `openrazer-daemon` + `python3-openrazer` + `polychromatic`
 
 ### Game Dev, Android Dev, Native Runtimes & Agent CLI Tools
@@ -48,9 +48,9 @@ Custom [bootc](https://github.com/bootc-dev/bootc) desktop OS image built on **U
 - **CLI & Scripting Suite:** `mise`, `starship`, `fastfetch`, `curl`, `aria2` (`aria2c`), `mpv`, `wl-clipboard`, `ydotool` (+ `/dev/uinput` udev rule), `jq`, `yq`, `ripgrep`, `fd-find`, `bat`, `eza`, `fzf`, `zoxide`, `btop`, `tree`, `bc`, `socat`, `rsync`, `7zip`, `lsof`, `strace`, `bind-utils`, `nmap-ncat`, `sqlite`, `poppler-utils`, `ImageMagick`, `ShellCheck`, `hyperfine`, `git`, `gh`, `tmux`
 
 ### Desktop, Browsers, Media, Security & Fonts
-- **Browsers:** Native `firefox`, `zen-browser` (Terra), `brave-origin` (Brave RPM repo), **BrowserOS** (official AppImage, SHA-256 verified, extracted to `/opt/browseros`)
+- **Browsers:** `zen-browser` (Terra), `brave-origin` (Brave RPM repo), **BrowserOS** (official AppImage, SHA-256 verified, extracted to `/opt/browseros`)
 - **AI Desktop Clients (native-first):** **OpenCode Desktop** (official SHA-256 verified RPM), **T3 Code Desktop** (official SHA-256 verified AppImage extracted to `/opt/t3code`), **Rex** + [Rex Rune](https://github.com/shuv1337/rex-rune) (local-only Unix socket)
-- **Multimedia & Security (native RPMs):** `mpv`, `strawberry`, `lollypop`, `keepassxc` (plus `ujust setup-keepassxc-brave` for Brave-Origin native messaging)
+- **Multimedia & Security (native RPMs):** `mpv`, `lollypop`, `keepassxc` (plus `ujust setup-keepassxc-brave` for Brave-Origin native messaging)
 - **Terminals & Prompt:** `kitty`, `starship`
 - **Nerd Fonts (Terra):** JetBrainsMono, FiraCode, CascadiaCode, GeistMono, Hack, Meslo, and NerdFontsSymbolsOnly
 - **Desktop & Codecs:** `kde-connect` (firewalld service enabled), full Negativo17 codecs (`ffmpeg`, GStreamer `good`/`bad`/`ugly`/`libav`/`vaapi`) & KDE thumbnailers (`ffmpegthumbs`, `kdegraphics-thumbnailers`, `kf6-kimageformats`, `qt6-qtimageformats`), `fcitx5` + `fcitx5-qt` + `minisign` (Superwhisper KDE Plasma prerequisites)

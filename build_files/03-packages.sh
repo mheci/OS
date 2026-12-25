@@ -27,8 +27,13 @@ fi
 
 snapshot_repos
 
+DNF_SLIM_OPTS=(
+    --setopt=install_weak_deps=False
+    --setopt=tsflags=nodocs
+)
+
 # 1. Enable Terra (f45) + Terra Extras
-dnf5_retry -y install --nogpgcheck \
+dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install --nogpgcheck \
     --repofrompath "terra,https://repos.fyralabs.com/terra${FEDORA_VER}" \
     terra-release \
     terra-release-extras
@@ -59,7 +64,7 @@ dnf5 config-manager addrepo --overwrite \
 
 # 5. Install Terra packages (prefer Terra over COPR/Fedora where Terra tracks fresher upstream releases)
 # Explicitly exclude gamemode, Fedora mangohud, and Fedora gamescope (weak deps of faugus-launcher)
-dnf5_retry -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
+dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install --exclude=gamemode --exclude=gamemode-devel --exclude=mangohud --exclude=gamescope \
     scx-scheds \
     scx-tools \
     lact \
@@ -77,7 +82,6 @@ dnf5_retry -y install --exclude=gamemode --exclude=gamemode-devel --exclude=mang
     terra-mangohud.i686 \
     protonplus \
     zen-browser \
-    vesktop \
     android-studio \
     android-udev-rules \
     mise \
@@ -95,14 +99,14 @@ if rpm --query supergfxctl >/dev/null 2>&1; then
     dnf5 -y remove supergfxctl
 fi
 if rpm --query switcheroo-control >/dev/null 2>&1; then
-    dnf5_retry -y swap --repo terra switcheroo-control cardwire
+    dnf5_retry -y "${DNF_SLIM_OPTS[@]}" swap --repo terra switcheroo-control cardwire
 else
-    dnf5_retry -y install --repo terra cardwire
+    dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install --repo terra cardwire
 fi
-dnf5_retry -y install --repo terra cardwire-gui
+dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install --repo terra cardwire-gui
 
 # 6. Install Brave Origin, UnityHub, Rex Rune, and OpenRazer userspace daemon from their official repos
-dnf5_retry -y install \
+dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install \
     brave-origin \
     unityhub \
     rex-rune \
@@ -110,15 +114,12 @@ dnf5_retry -y install \
     python3-openrazer
 
 # 7. Install Fedora + Negativo17 fedora-multimedia packages:
-#    Variant desktop stack, browsers, terminals, gaming (incl. Lutris), multimedia (MPV, Strawberry, Lollypop),
+#    Variant desktop stack, terminals, multimedia (MPV, Lollypop),
 #    KeePassXC, codecs, .NET SDK, Android dev, native Rust/Iced/Flutter dev libs, containers.dev, and KVM/libvirt.
 #    Note: flatpak binary is kept available with zero preinstalled Flatpak packages.
-dnf5_retry -y install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
+dnf5_retry -y "${DNF_SLIM_OPTS[@]}" install --allowerasing --exclude=gamemode --exclude=mangohud --exclude=gamescope \
     "${VARIANT_RPMS[@]}" \
-    firefox \
     kitty \
-    lutris \
-    strawberry \
     lollypop \
     keepassxc \
     bees \
@@ -211,10 +212,12 @@ dnf5_retry -y install --allowerasing --exclude=gamemode --exclude=mangohud --exc
     swtpm-tools \
     virt-install
 
-# Ensure gamemode is absent
-if rpm --query gamemode >/dev/null 2>&1; then
-    dnf5 -y remove gamemode
-fi
+# Ensure gamemode and base-image Firefox packages are absent
+for pkg in gamemode firefox firefox-langpacks; do
+    if rpm --query "${pkg}" >/dev/null 2>&1; then
+        dnf5 -y remove "${pkg}"
+    fi
+done
 
 # Deterministically disable every third-party repo added during this step
 disable_added_repos
