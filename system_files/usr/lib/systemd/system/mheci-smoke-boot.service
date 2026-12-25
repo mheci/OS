@@ -1,6 +1,7 @@
 [Unit]
 Description=mheci/OS CI Smoke Boot Verification
 ConditionKernelCommandLine=mheci.smoke_test=1
+Conflicts=serial-getty@ttyS0.service
 After=multi-user.target graphical.target
 Wants=graphical.target
 

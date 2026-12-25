@@ -31,6 +31,7 @@ VM_ALLOWLIST_BCVK=(
     bees-autodetect.service
     greenboot-healthcheck.service
     virt-secret-init-encryption.service
+    plasma-login-manager.service
     sddm.service
     greetd.service
     systemd-vconsole-setup.service
@@ -122,14 +123,22 @@ done
 
 if [[ "${MODE}" == "openqa" ]]; then
     echo "==> Checking full-disk graphical display manager for variant '${VARIANT}'..."
-    DM_UNIT="sddm.service"
+    DM_ACTIVE=""
     if [[ "${VARIANT}" == "sway" ]]; then
-        DM_UNIT="greetd.service"
-    fi
-    if ! systemctl is-active --quiet "${DM_UNIT}"; then
-        fail "Display manager unit is not active: ${DM_UNIT} (state=$(systemctl is-active "${DM_UNIT}" 2>/dev/null || echo unknown))"
+        DM_CANDIDATES=(greetd.service)
     else
-        echo "OK: ${DM_UNIT} is active."
+        DM_CANDIDATES=(display-manager.service plasma-login-manager.service sddm.service)
+    fi
+    for dm in "${DM_CANDIDATES[@]}"; do
+        if systemctl is-active --quiet "${dm}"; then
+            DM_ACTIVE="${dm}"
+            break
+        fi
+    done
+    if [[ -z "${DM_ACTIVE}" ]]; then
+        fail "No active display manager unit found among: ${DM_CANDIDATES[*]}"
+    else
+        echo "OK: ${DM_ACTIVE} is active."
     fi
 fi
 
