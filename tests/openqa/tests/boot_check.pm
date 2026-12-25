@@ -4,7 +4,7 @@ use testapi;
 sub run {
     # Wait for UEFI + OGC kernel + systemd + mheci-smoke-boot.service to report pass/fail on serial0
     my $out = wait_serial(
-        qr/MHECI_SMOKE_PASS|MHECI_SMOKE_FAIL|Kernel panic|Emergency Mode|Failed to start Switch Root|Oops:|BUG:|Call Trace:/,
+        qr/MHECI_SMOKE_PASS|MHECI_SMOKE_FAIL|Kernel panic|Emergency Mode|Failed to start Switch Root|Oops:|BUG:|Call Trace:|bad shim signature|Failed to boot both default and fallback entries/,
         300
     );
 
@@ -15,7 +15,7 @@ sub run {
         die "Timed out after 300s waiting for MHECI_SMOKE_PASS on serial0";
     }
 
-    if ($out =~ /Kernel panic|Emergency Mode|Failed to start Switch Root|Oops:|BUG:|Call Trace:|MHECI_SMOKE_FAIL/) {
+    if ($out =~ /Kernel panic|Emergency Mode|Failed to start Switch Root|Oops:|BUG:|Call Trace:|bad shim signature|Failed to boot both default and fallback entries|MHECI_SMOKE_FAIL/) {
         die "Smoke-boot detected fatal boot error on serial0:\n$out";
     }
 

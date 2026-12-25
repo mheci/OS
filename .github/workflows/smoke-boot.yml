@@ -104,6 +104,7 @@ jobs:
             "${KVM_PODMAN_ARGS[@]}" \
             -v "${PWD}/tests/openqa:/tests:ro" \
             -v "${DISK_DIR}:/assets:ro" \
+            -v /usr/share/OVMF:/ovmf:ro \
             -v "${OPENQA_RESULTS_DIR}:/results:rw" \
             -w /results \
             "${ISOTOVIDEO_IMAGE}" \
@@ -115,6 +116,8 @@ jobs:
             QEMUCPUS=2 \
             QEMUVGA=virtio \
             UEFI=1 \
+            UEFI_PFLASH_CODE=/ovmf/OVMF_CODE_4M.fd \
+            UEFI_PFLASH_VARS=/ovmf/OVMF_VARS_4M.fd \
             BOOTFROM=c \
             HDD_1=/assets/disk.qcow2 \
             "${KVM_ISOTOVIDEO_ARGS[@]}"
