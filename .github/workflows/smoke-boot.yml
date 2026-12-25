@@ -1,5 +1,5 @@
 ---
-name: Smoke-boot qcow2 in QEMU
+name: Smoke-boot qcow2 in openQA (isotovideo)
 
 on:
   schedule:
@@ -8,9 +8,9 @@ on:
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
-  IMAGE_NAME: "os"
   DEFAULT_TAG: "latest"
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
+  ISOTOVIDEO_IMAGE: "registry.opensuse.org/devel/openqa/containers/isotovideo:qemu-x86"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
@@ -18,8 +18,16 @@ concurrency:
 
 jobs:
   smoke_boot:
-    name: Build qcow2 and smoke-boot in QEMU
+    name: OpenQA smoke-boot (${{ matrix.image_name }})
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image_name: os
+            variant: kinoite
+          - image_name: os-sway
+            variant: sway
 
     permissions:
       contents: read
@@ -28,12 +36,17 @@ jobs:
 
     steps:
       - name: Prepare environment
+        env:
+          MATRIX_IMAGE_NAME: ${{ matrix.image_name }}
+          MATRIX_VARIANT: ${{ matrix.variant }}
         run: |
           {
             echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}"
-            echo "IMAGE_NAME=${IMAGE_NAME,,}"
+            echo "IMAGE_NAME=${MATRIX_IMAGE_NAME,,}"
+            echo "VARIANT=${MATRIX_VARIANT}"
             echo "USER_UID=$(id -u)"
             echo "USER_GID=$(id -g)"
+            echo "OPENQA_RESULTS_DIR=${RUNNER_TEMP}/openqa-results-${MATRIX_IMAGE_NAME,,}"
           } >> "$GITHUB_ENV"
 
       - name: Maximize build space
@@ -44,56 +57,95 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Build qcow2 via bootc-image-builder
+      - name: Build UEFI qcow2 via bootc-image-builder
         id: bib
         uses: osbuild/bootc-image-builder-action@028e4d28330efe546229eb9cb52aee78174d2347 # main
         with:
           builder-image: ${{ env.BIB_IMAGE }}
-          config-file: ./disk_config/disk.toml
+          config-file: ./disk_config/smoke-test.toml
           image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}
           chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
           types: qcow2
           additional-args: --use-librepo=True
 
-      - name: Install QEMU & boot qcow2 headlessly
+      - name: Enable KVM access
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "WARN: /dev/kvm not present; isotovideo will fall back to software TCG."
+          fi
+
+      - name: Boot qcow2 in standalone openQA isotovideo
         env:
           OUT_DIR: ${{ steps.bib.outputs.output-directory }}
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf
           QCOW2="$(find "${OUT_DIR}" -name '*.qcow2' | head -n 1)"
           if [[ -z "${QCOW2}" ]]; then
             echo "ERROR: No qcow2 artifact found in ${OUT_DIR}" >&2
             exit 1
           fi
-          OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
-          if [[ ! -f "${OVMF_CODE}" ]]; then
-            OVMF_CODE="/usr/share/OVMF/OVMF_CODE.fd"
+          QCOW2_REL="${QCOW2#"${OUT_DIR}/"}"
+          mkdir -p "${OPENQA_RESULTS_DIR}"
+          chmod 0777 "${OPENQA_RESULTS_DIR}"
+
+          KVM_PODMAN_ARGS=()
+          KVM_ISOTOVIDEO_ARGS=()
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            KVM_PODMAN_ARGS=(--device /dev/kvm)
+            KVM_ISOTOVIDEO_ARGS=(QEMUCPU=host)
+          else
+            KVM_ISOTOVIDEO_ARGS=(qemu_no_kvm=1)
           fi
-          ACCEL="-accel tcg"
-          if [[ -w /dev/kvm ]]; then
-            ACCEL="-enable-kvm -cpu host"
+
+          podman run --rm \
+            "${KVM_PODMAN_ARGS[@]}" \
+            -v "${PWD}/tests/openqa:/tests:ro" \
+            -v "${OUT_DIR}:/assets:ro" \
+            -v "${OPENQA_RESULTS_DIR}:/results:rw" \
+            -w /results \
+            "${ISOTOVIDEO_IMAGE}" \
+            --exit-status-from-test-results \
+            casedir=/tests \
+            BACKEND=qemu \
+            ARCH=x86_64 \
+            QEMURAM=4096 \
+            QEMUCPUS=2 \
+            QEMUVGA=virtio \
+            UEFI=1 \
+            BOOTFROM=c \
+            "HDD_1=/assets/${QCOW2_REL}" \
+            "${KVM_ISOTOVIDEO_ARGS[@]}"
+
+      - name: Print openQA serial console & logs
+        if: always()
+        run: |
+          set +e
+          echo "==> Captured screenshots:"
+          find "${OPENQA_RESULTS_DIR}" -type f -name '*.png' -print || true
+          for serial in "${OPENQA_RESULTS_DIR}/serial0" "${OPENQA_RESULTS_DIR}/serial0.txt" "${OPENQA_RESULTS_DIR}/ulogs/serial0.txt"; do
+            if [[ -f "${serial}" ]]; then
+              echo "==> Serial console log (${serial}):"
+              cat "${serial}"
+              break
+            fi
+          done
+          if [[ -f "${OPENQA_RESULTS_DIR}/autoinst-log.txt" ]]; then
+            echo "==> autoinst-log.txt (last 120 lines):"
+            tail -n 120 "${OPENQA_RESULTS_DIR}/autoinst-log.txt"
           fi
-          SERIAL_LOG="/tmp/qemu-serial.log"
-          # Boot for up to 180s and verify the kernel + systemd reached boot targets cleanly.
-          # shellcheck disable=SC2086
-          timeout 180 qemu-system-x86_64 \
-            ${ACCEL} \
-            -m 4096 -smp 2 \
-            -bios "${OVMF_CODE}" \
-            -drive "file=${QCOW2},if=virtio,format=qcow2" \
-            -display none \
-            -serial "file:${SERIAL_LOG}" \
-            -no-reboot || true
-          echo "==> QEMU serial log tail:"
-          tail -n 80 "${SERIAL_LOG}" || true
-          if grep -qE "Kernel panic|Emergency Mode|Failed to start Switch Root" "${SERIAL_LOG}"; then
-            echo "ERROR: Smoke-boot detected fatal boot error!" >&2
-            exit 1
-          fi
-          if ! grep -qE "Linux version|systemd|login:" "${SERIAL_LOG}"; then
-            echo "ERROR: Smoke-boot produced no expected kernel/systemd output." >&2
-            exit 1
-          fi
-          echo "==> Smoke-boot check passed!"
+
+      - name: Upload openQA screenshots, video, and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openqa-smoke-boot-${{ matrix.image_name }}
+          path: ${{ env.OPENQA_RESULTS_DIR }}
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
