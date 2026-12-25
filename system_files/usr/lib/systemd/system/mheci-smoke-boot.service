@@ -1,0 +1,15 @@
+[Unit]
+Description=mheci/OS CI Smoke Boot Verification
+ConditionKernelCommandLine=mheci.smoke_test=1
+After=multi-user.target graphical.target
+Wants=graphical.target
+
+[Service]
+Type=oneshot
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+ExecStart=/usr/libexec/mheci-verify-boot auto openqa
+
+[Install]
+WantedBy=multi-user.target

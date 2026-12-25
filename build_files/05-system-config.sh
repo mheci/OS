@@ -26,9 +26,12 @@ if [[ -d "${VARIANT_DIR}/overlay" ]]; then
     cp -avf "${VARIANT_DIR}/overlay/." /
 fi
 
-# Publish canonical core-daemon list for greenboot 10_services_check.sh and ujust doctor
+# Publish canonical core-daemon list and variant metadata for greenboot, doctor, and VM boot tests
 mkdir -p /usr/share/mheci-os
 printf '%s\n' "${CORE_DAEMONS[@]}" > /usr/share/mheci-os/core-daemons.list
+printf '%s\n' "${VARIANT}" > /usr/share/mheci-os/variant
+chmod 0755 /usr/libexec/mheci-verify-boot /usr/libexec/bees-autodetect
+systemctl enable mheci-smoke-boot.service
 
 # Wire custom ujust recipes into global uBlue justfile
 if [[ -f /usr/share/ublue-os/justfile ]]; then

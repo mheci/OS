@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Authoritative in-VM boot verification script shared by bcvk (build.yml) and openQA isotovideo (smoke-boot.yml).
+set -uo pipefail
+
+VARIANT="${1:-auto}"
+MODE="${2:-bcvk}"
+
+if [[ "${VARIANT}" == "auto" ]]; then
+    if [[ -f /usr/share/mheci-os/variant ]]; then
+        VARIANT="$(< /usr/share/mheci-os/variant)"
+    else
+        VARIANT="kinoite"
+    fi
+fi
+
+# Units expected to skip or fail in a GPU-less CI VM
+VM_ALLOWLIST_COMMON=(
+    nvidia-powerd.service
+    nvidia-persistenced.service
+    nvidia-fallback.service
+    lactd.service
+    cardwired.service
+    openrazer-daemon.service
+)
+
+# Extra units allowed to skip/fail in headless virtiofs bcvk VMs (no display, no Btrfs block device)
+VM_ALLOWLIST_BCVK=(
+    bees-autodetect.service
+    sddm.service
+    greetd.service
+    systemd-vconsole-setup.service
+    systemd-backlight@.service
+)
+
+is_allowlisted() {
+    local unit="$1"
+    local allowed
+    for allowed in "${VM_ALLOWLIST_COMMON[@]}"; do
+        if [[ "${unit}" == "${allowed}" ]]; then
+            return 0
+        fi
+    done
+    if [[ "${MODE}" == "bcvk" ]]; then
+        for allowed in "${VM_ALLOWLIST_BCVK[@]}"; do
+            if [[ "${unit}" == "${allowed}" ]]; then
+                return 0
+            fi
+        done
+        if [[ "${unit}" == beesd@*.service || "${unit}" == plymouth-*.service || "${unit}" == systemd-backlight@*.service ]]; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+wait_for_boot_settle() {
+    local deadline=$((SECONDS + 90))
+    while ((SECONDS < deadline)); do
+        local pending
+        pending="$(
+            systemctl list-jobs --no-legend --plain 2>/dev/null \
+                | awk '{print $2}' \
+                | grep -vE '^(bootc-execute\.service|bootc-execute-finish\.service|mheci-smoke-boot\.service|multi-user\.target|graphical\.target|default\.target|systemd-update-utmp-runlevel\.service)$' \
+                || true
+        )"
+        if [[ -z "${pending}" ]]; then
+            return 0
+        fi
+        sleep 2
+    done
+    echo "WARN: Timed out after 90s waiting for remaining systemd boot jobs:"
+    systemctl list-jobs --no-pager || true
+    return 0
+}
+
+FAILURES=0
+fail() {
+    echo "FAIL: $*" >&2
+    FAILURES=$((FAILURES + 1))
+}
+
+echo "============================================================"
+echo "=== mheci/OS VM Boot Verification (variant=${VARIANT}, mode=${MODE}) ==="
+echo "============================================================"
+uname -a
+findmnt / || true
+
+echo "==> Waiting for systemd boot jobs to settle..."
+wait_for_boot_settle
+
+if [[ "${MODE}" == "openqa" ]]; then
+    # Give display manager a brief moment to render the login screen for openQA screenshot capture
+    sleep 8
+fi
+
+echo "==> Checking kernel dmesg for panics, oopses, BUGs, or Call Traces..."
+DMESG_OUT="$(dmesg --nopager 2>&1 || true)"
+if printf '%s\n' "${DMESG_OUT}" | grep -qE 'Kernel panic|Oops:|BUG:|Call Trace:|general protection fault'; then
+    fail "Fatal kernel error detected in dmesg:"
+    printf '%s\n' "${DMESG_OUT}" | grep -nE -C 3 'Kernel panic|Oops:|BUG:|Call Trace:|general protection fault' || true
+else
+    echo "OK: No kernel panic/oops/BUG/Call Trace in dmesg."
+fi
+
+echo "==> Checking core non-GPU daemons..."
+CORE_VM_UNITS=(
+    earlyoom.service
+    podman.socket
+)
+for unit in "${CORE_VM_UNITS[@]}"; do
+    if ! systemctl is-active --quiet "${unit}"; then
+        fail "Core unit is not active: ${unit} (state=$(systemctl is-active "${unit}" 2>/dev/null || echo unknown))"
+    else
+        echo "OK: ${unit} is active."
+    fi
+done
+
+if [[ "${MODE}" == "openqa" ]]; then
+    echo "==> Checking full-disk graphical display manager for variant '${VARIANT}'..."
+    DM_UNIT="sddm.service"
+    if [[ "${VARIANT}" == "sway" ]]; then
+        DM_UNIT="greetd.service"
+    fi
+    if ! systemctl is-active --quiet "${DM_UNIT}"; then
+        fail "Display manager unit is not active: ${DM_UNIT} (state=$(systemctl is-active "${DM_UNIT}" 2>/dev/null || echo unknown))"
+    else
+        echo "OK: ${DM_UNIT} is active."
+    fi
+fi
+
+echo "==> Checking greenboot-rs binary & required NVIDIA kmod check..."
+if [[ ! -x /usr/libexec/greenboot/greenboot ]]; then
+    fail "Missing /usr/libexec/greenboot/greenboot"
+elif ! /usr/lib/greenboot/check/required.d/10_nvidia_kmod_check.sh; then
+    fail "greenboot 10_nvidia_kmod_check.sh failed"
+else
+    echo "OK: greenboot binary and 10_nvidia_kmod_check.sh passed."
+fi
+
+echo "==> Checking failed systemd units against VM allowlist..."
+FAILED_UNITS="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' || true)"
+UNEXPECTED_FAILED=()
+if [[ -n "${FAILED_UNITS}" ]]; then
+    while IFS= read -r unit; do
+        [[ -z "${unit}" ]] && continue
+        if is_allowlisted "${unit}"; then
+            echo "INFO: Allowing GPU/VM-only unit failure in CI VM: ${unit}"
+        else
+            UNEXPECTED_FAILED+=("${unit}")
+        fi
+    done <<< "${FAILED_UNITS}"
+fi
+
+if [[ "${#UNEXPECTED_FAILED[@]}" -gt 0 ]]; then
+    fail "Unexpected failed systemd units: ${UNEXPECTED_FAILED[*]}"
+else
+    echo "OK: Zero unexpected failed systemd units."
+fi
+
+echo "------------------------------------------------------------"
+echo "=== Diagnostics: systemctl --failed ==="
+systemctl --failed --no-pager || true
+
+echo "=== Diagnostics: dmesg errors (err..emerg) ==="
+dmesg --level=err,crit,alert,emerg --nopager 2>&1 | tail -n 80 || true
+
+echo "=== Diagnostics: journalctl -b -p err ==="
+journalctl -b -p err --no-pager -n 100 2>&1 || true
+echo "------------------------------------------------------------"
+
+if [[ "${FAILURES}" -gt 0 ]]; then
+    echo "MHECI_SMOKE_FAIL (failures=${FAILURES})"
+    exit 1
+fi
+
+echo "MHECI_SMOKE_PASS"
+exit 0

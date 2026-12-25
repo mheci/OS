@@ -450,6 +450,14 @@ smoke-test $target_image=image_name $tag=default_tag $variant="kinoite":
         "localhost/${target_image}:${tag}" \
         /verify/verify-image.sh "${variant}"
 
+# Boot-test a built image in an ephemeral KVM VM using bcvk (matches CI)
+[group('Utility')]
+boot-test $target_image=image_name $tag=default_tag $variant="kinoite" $log_dir="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    LOG_DIR="${log_dir:-${PWD}/_bcvk-logs-${target_image}}"
+    bash build_files/run-bcvk-boot-test.sh "${target_image}" "${tag}" "${variant}" "${LOG_DIR}"
+
 # Runs authoritative repo lint (just syntax, shellcheck incl. extensionless scripts, and actionlint if installed)
 lint:
     #!/usr/bin/env bash
@@ -465,6 +473,7 @@ lint:
         build_files/variants/*/variant.env \
         system_files/etc/profile.d/*.sh \
         system_files/usr/libexec/bees-autodetect \
+        system_files/usr/libexec/mheci-verify-boot \
         system_files/usr/lib/greenboot/check/required.d/*.sh \
         system_files/usr/lib/greenboot/check/wanted.d/*.sh
     if command -v actionlint &> /dev/null; then

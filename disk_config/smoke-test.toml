@@ -1,0 +1,6 @@
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "20 GiB"
+
+[customizations.kernel]
+append = "console=ttyS0,115200 mheci.smoke_test=1"
