@@ -18,14 +18,19 @@ VM_ALLOWLIST_COMMON=(
     nvidia-powerd.service
     nvidia-persistenced.service
     nvidia-fallback.service
+    nvidia-cdi-refresh.service
+    nvidia-cdi-refresh.path
+    mcelog.service
     lactd.service
     cardwired.service
     openrazer-daemon.service
 )
 
-# Extra units allowed to skip/fail in headless virtiofs bcvk VMs (no display, no Btrfs block device)
+# Extra units allowed to skip/fail in headless ephemeral virtiofs bcvk VMs (no display, no Btrfs/ostree/GRUB/TPM)
 VM_ALLOWLIST_BCVK=(
     bees-autodetect.service
+    greenboot-healthcheck.service
+    virt-secret-init-encryption.service
     sddm.service
     greetd.service
     systemd-vconsole-setup.service
@@ -60,7 +65,7 @@ wait_for_boot_settle() {
         pending="$(
             systemctl list-jobs --no-legend --plain 2>/dev/null \
                 | awk '{print $2}' \
-                | grep -vE '^(bootc-execute\.service|bootc-execute-finish\.service|mheci-smoke-boot\.service|multi-user\.target|graphical\.target|default\.target|systemd-update-utmp-runlevel\.service)$' \
+                | grep -vE '^(bootc-execute\.service|bootc-execute-finish\.service|mheci-smoke-boot\.service|multi-user\.target|graphical\.target|default\.target|lactd\.service|systemd-update-utmp-runlevel\.service)$' \
                 || true
         )"
         if [[ -z "${pending}" ]]; then
