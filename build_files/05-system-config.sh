@@ -26,6 +26,9 @@ if [[ -d "${VARIANT_DIR}/overlay" ]]; then
     cp -avf "${VARIANT_DIR}/overlay/." /
 fi
 
+# Ensure /efi exists on read-only composefs root so systemd-gpt-auto-generator's efi.automount succeeds
+mkdir -p /efi
+
 # Publish canonical core-daemon list and variant metadata for greenboot, doctor, and VM boot tests
 mkdir -p /usr/share/mheci-os
 printf '%s\n' "${CORE_DAEMONS[@]}" > /usr/share/mheci-os/core-daemons.list
